@@ -9,6 +9,10 @@ namespace tv::updater {
 
 inline constexpr const wchar_t* kManifestUrl = L"https://updates.tailremote.com/latest.json";
 
+// Off in this fork: the manifest belongs to upstream Dari, so installing from it
+// would overwrite this build. Point kManifestUrl at your own releases before enabling.
+inline constexpr bool kUpdateChecksEnabled = false;
+
 struct UpdateInfo {
     std::string version;
     std::string notes; // localized for requested language, fallback to English notes
@@ -123,7 +127,7 @@ bool isExecutablePayloadPath(const std::wstring& filePath);
 // Verifies WinVerifyTrust signature and publisher pinning for an update binary.
 bool verifyTrustedUpdateBinary(const std::wstring& filePath, const SignerIdentity& installedSelf);
 
-// Checks https://updates.tailremote.com/latest.json for an update.
+// Checks kManifestUrl for an update; reports none while kUpdateChecksEnabled is false.
 CheckResult checkForUpdates(const std::string& resolvedLang, bool manual,
                             const std::string& skippedVersion,
                             const std::wstring& manifestUrlOverride = L"");
@@ -136,7 +140,7 @@ ApplyResult downloadAndApplyUpdate(const UpdateInfo& info,
                                    const std::function<void(ApplyStage)>& onStage = nullptr,
                                    const std::function<void(double)>& onProgress = nullptr);
 
-// Entry point for `TailRemote.exe --apply-update <sourceDir> <targetDir> <relaunchPanel> <panelPid>`.
+// Entry point for `Dari.exe --apply-update <sourceDir> <targetDir> <relaunchPanel> <panelPid>`.
 int runApplyUpdate(const std::vector<std::wstring>& args);
 
 } // namespace tv::updater

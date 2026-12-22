@@ -91,7 +91,7 @@ int testServiceDirectoryTrust() {
 
     const std::wstring tempRoot = fs::tempDirectory();
     CHECK(!tempRoot.empty());
-    const std::wstring scratch = fs::join(tempRoot, L"TailRemoteSvcTrust-" + fs::randomHexNonce(8));
+    const std::wstring scratch = fs::join(tempRoot, L"DariSvcTrust-" + fs::randomHexNonce(8));
     CHECK(CreateDirectoryW(scratch.c_str(), nullptr) != FALSE);
 
     const std::wstring writableDir = fs::join(scratch, L"user-writable");
@@ -140,7 +140,7 @@ int testServiceDirectoryTrust() {
 
         if (pfLen > 0 && pfLen < ARRAYSIZE(pfBuf)) {
             const std::wstring trustedDir =
-                fs::join(std::wstring(pfBuf, pfLen), L"TailRemoteSvcTrust-" + fs::randomHexNonce(8));
+                fs::join(std::wstring(pfBuf, pfLen), L"DariSvcTrust-" + fs::randomHexNonce(8));
             CHECK(fs::ensureProtectedDirectory(trustedDir,
                                                L"O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)"));
             CHECK(fs::isTrustedServiceDirectory(trustedDir));
@@ -184,6 +184,11 @@ int testServiceDirectoryTrust() {
 int main() {
     // 1. Updater publisher allowlist pinning
     {
+        // Update checks are off: no request is made, so even an unreachable manifest reports success.
+        const auto check = updater::checkForUpdates("en", true, "", L"https://unreachable.invalid/latest.json");
+        CHECK(check.ok);
+        CHECK(!check.updateAvailable);
+
         const updater::SignerIdentity evSelf{L"Red Dawn Digital LLC", L"Red Dawn Digital LLC", L"Red Dawn Digital LLC"};
         const updater::SignerIdentity signPath{L"SignPath Foundation", L"SignPath Foundation", L"SignPath Foundation"};
         const updater::SignerIdentity customSelf{L"Custom Dev Org", L"Custom Dev CN", L"Custom Dev CN"};
@@ -202,8 +207,8 @@ int main() {
         CHECK(!updater::isTrustedUpdatePublisher(emptyId, evSelf));
         CHECK(!updater::isTrustedUpdatePublisher(emptyId, emptyId));
 
-        CHECK(updater::isExecutablePayloadPath(L"C:\\stage\\TailRemote.exe"));
-        CHECK(updater::isExecutablePayloadPath(L"C:\\stage\\TAILREMOTE.COM"));
+        CHECK(updater::isExecutablePayloadPath(L"C:\\stage\\Dari.exe"));
+        CHECK(updater::isExecutablePayloadPath(L"C:\\stage\\DARI.COM"));
         CHECK(updater::isExecutablePayloadPath(L"C:\\stage\\sub\\helper.dll"));
         CHECK(!updater::isExecutablePayloadPath(L"C:\\stage\\Web\\index.html"));
         CHECK(!updater::isExecutablePayloadPath(L"C:\\stage\\README.txt"));
@@ -264,10 +269,10 @@ int main() {
 
     // 3. Firewall scope helpers
     {
-        CHECK(isOwnedFirewallRuleName(L"TailRemote"));
-        CHECK(isOwnedFirewallRuleName(L"TailRemote (UDP)"));
-        CHECK(isOwnedFirewallRuleName(L"tailremote (tcp)"));
-        CHECK(!isOwnedFirewallRuleName(L"Block TailRemote"));
+        CHECK(isOwnedFirewallRuleName(L"Dari"));
+        CHECK(isOwnedFirewallRuleName(L"Dari (UDP)"));
+        CHECK(isOwnedFirewallRuleName(L"dari (tcp)"));
+        CHECK(!isOwnedFirewallRuleName(L"Block Dari"));
         CHECK(!isOwnedFirewallRuleName(L"Corporate Policy"));
         CHECK(!isOwnedFirewallRuleName(L""));
 
@@ -315,7 +320,7 @@ int main() {
         CHECK(vddSddl.find(L"(A;OICI;0x1301bf;;;BU)") == std::wstring::npos);
         CHECK(fs::buildVddConfigDirSddl(L"S-1-5-32-545").find(L"0x1301bf") == std::wstring::npos);
 
-        const std::wstring stage = fs::createProtectedStagingDir(L"TailRemoteTest", false);
+        const std::wstring stage = fs::createProtectedStagingDir(L"DariTest", false);
         CHECK(!stage.empty());
         CHECK(fs::isDirectory(stage));
         CHECK(!fs::hasReparsePointInTree(stage));
@@ -335,7 +340,7 @@ int main() {
 
     // 5. Uninstaller deferred PowerShell cleanup isolation
     {
-        const std::wstring stage = fs::createProtectedStagingDir(L"TailRemoteUninstallTest", false);
+        const std::wstring stage = fs::createProtectedStagingDir(L"DariUninstallTest", false);
         CHECK(!stage.empty());
 
         const std::wstring specialDirName =
@@ -343,7 +348,7 @@ int main() {
         const std::wstring targetDir = fs::join(stage, specialDirName);
         CHECK(CreateDirectoryW(targetDir.c_str(), nullptr) != 0);
 
-        const std::wstring hostExe = fs::join(targetDir, L"TailRemote.exe");
+        const std::wstring hostExe = fs::join(targetDir, L"Dari.exe");
         const std::wstring legacyExe = fs::join(targetDir, L"Uninstall.exe");
         const std::wstring markerFile = fs::join(stage, L"injected.txt");
         const char dummy[] = "x";
