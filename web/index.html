@@ -259,20 +259,12 @@
         <div id="panelContent"></div>
         <template id="displayMode">
           <fieldset class="displayMode">
-            <div class="field">
-              <span data-i18n="mode.retina">Retina</span>
-              <div class="segmented" role="group" aria-label="Retina scaling" data-i18n-aria="mode.retinaAria">
-                <button type="button" data-scale="1" aria-pressed="false">1×</button>
-                <button type="button" data-scale="2" aria-pressed="false">2×</button>
-              </div>
-            </div>
-            <p data-scale-note class="sub" hidden data-i18n="mode.retinaNote">macOS uses 1× or 2× scaling.</p>
+            <div class="field"></div>
             <div class="modeActions">
               <button type="button" class="matchAction" data-match disabled data-i18n="mode.match">Match my screen</button>
               <button type="button" data-restore hidden data-i18n="mode.restore">Restore</button>
             </div>
             <p data-message class="sub" role="status" hidden></p>
-            <button type="button" data-virtual hidden data-i18n="mode.useVirtual">Use a virtual display</button>
           </fieldset>
         </template>
       </dialog>

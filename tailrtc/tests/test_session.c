@@ -488,10 +488,8 @@ static void run_nack_evicted_keyframe_scenario(void)
 
 int main(void)
 {
-#if defined(_WIN32)
     WSADATA wsa;
     CHECK(WSAStartup(MAKEWORD(2, 2), &wsa) == 0);
-#endif
     CHECK(tailrtc_srtp_global_init() == 0);
 
     /* Scenario 1: Normal teardown after peer DTLS close_notify + PLI + oversized DTLS guard */

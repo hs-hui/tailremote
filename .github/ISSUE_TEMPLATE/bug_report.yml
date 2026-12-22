@@ -16,9 +16,7 @@ body:
     attributes:
       label: Host OS
       options:
-        - macOS (Apple Silicon)
         - Windows 10 / 11 (x64)
-        - Omarchy / Arch Linux (Hyprland x86_64)
     validations:
       required: true
   - type: input
@@ -42,7 +40,7 @@ body:
     attributes:
       label: Viewer Device & Browser
       description: "Chromium-based browsers (Chrome, Edge, Brave, Vivaldi) are recommended for WebRTC performance. If using Firefox, please confirm whether the issue also reproduces in a Chromium browser."
-      placeholder: "e.g. macOS Chrome 131, iPhone Safari, iPadOS Chrome"
+      placeholder: "e.g. Windows Chrome 131, iPhone Safari, iPadOS Chrome"
     validations:
       required: true
   - type: textarea

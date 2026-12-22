@@ -4,7 +4,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#if defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -65,46 +64,5 @@ static inline int tailrtc_setsockopt(tailrtc_sock_t s, int level, int opt, const
     return setsockopt(s, level, opt, (const char *)val, (int)len);
 }
 int tailrtc_cng_random(void *ctx, unsigned char *buf, size_t len);
-#else
-#include <arpa/inet.h>
-#include <netinet/in.h>
-#include <pthread.h>
-#include <sys/socket.h>
-#include <unistd.h>
-typedef int tailrtc_sock_t;
-#define TAILRTC_INVALID_SOCK (-1)
-#define tailrtc_sock_is_valid(s) ((s) >= 0)
-#define tailrtc_sock_close(s) close(s)
-
-typedef pthread_mutex_t tailrtc_mutex_t;
-static inline void tailrtc_mutex_init(tailrtc_mutex_t *m) { pthread_mutex_init(m, NULL); }
-static inline void tailrtc_mutex_destroy(tailrtc_mutex_t *m) { pthread_mutex_destroy(m); }
-static inline void tailrtc_mutex_lock(tailrtc_mutex_t *m) { pthread_mutex_lock(m); }
-static inline void tailrtc_mutex_unlock(tailrtc_mutex_t *m) { pthread_mutex_unlock(m); }
-
-typedef pthread_once_t tailrtc_once_t;
-#define TAILRTC_ONCE_INIT PTHREAD_ONCE_INIT
-#if defined(__APPLE__)
-int tailrtc_apple_random(void *ctx, unsigned char *buf, size_t len);
-#else
-int tailrtc_linux_random(void *ctx, unsigned char *buf, size_t len);
-#endif
-static inline void tailrtc_once(tailrtc_once_t *once, void (*fn)(void)) { pthread_once(once, fn); }
-
-static inline ssize_t tailrtc_sendto(tailrtc_sock_t s, const void *buf, size_t len, int flags,
-                                     const struct sockaddr *addr, socklen_t alen)
-{
-    return sendto(s, buf, len, flags, addr, alen);
-}
-static inline ssize_t tailrtc_recvfrom(tailrtc_sock_t s, void *buf, size_t len, int flags,
-                                       struct sockaddr *addr, socklen_t *alen)
-{
-    return recvfrom(s, buf, len, flags, addr, alen);
-}
-static inline int tailrtc_setsockopt(tailrtc_sock_t s, int level, int opt, const void *val, socklen_t len)
-{
-    return setsockopt(s, level, opt, val, len);
-}
-#endif
 
 #endif /* TAILRTC_PLATFORM_H */

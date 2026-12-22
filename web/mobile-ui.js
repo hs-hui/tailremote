@@ -373,39 +373,16 @@ export function installMobileUI({
   function buildKeyBar() {
     keyBar.replaceChildren();
     modButtons.clear();
-    const platform = getHost()?.platform;
-    const isWin = platform === 'windows';
-    const isLinux = platform === 'linux';
-    const mods = isWin
-      ? [
-          ['ControlLeft', 'Ctrl'],
-          ['MetaLeft', 'Win'],
-          ['AltLeft', 'Alt'],
-          ['ShiftLeft', 'Shift'],
-        ]
-      : isLinux
-        ? [
-            ['ControlLeft', 'Ctrl'],
-            ['MetaLeft', 'Super'],
-            ['AltLeft', 'Alt'],
-            ['ShiftLeft', 'Shift'],
-          ]
-        : [
-            ['ControlLeft', '⌃'],
-            ['AltLeft', '⌥'],
-            ['MetaLeft', '⌘'],
-            ['ShiftLeft', '⇧'],
-          ];
-    const quickCombos =
-      isWin || isLinux
-        ? [
-            ['ControlLeft', 'KeyC', '^C'],
-            ['ControlLeft', 'KeyV', '^V'],
-          ]
-        : [
-            ['MetaLeft', 'KeyC', '⌘C'],
-            ['MetaLeft', 'KeyV', '⌘V'],
-          ];
+    const mods = [
+      ['ControlLeft', 'Ctrl'],
+      ['MetaLeft', 'Win'],
+      ['AltLeft', 'Alt'],
+      ['ShiftLeft', 'Shift'],
+    ];
+    const quickCombos = [
+      ['ControlLeft', 'KeyC', '^C'],
+      ['ControlLeft', 'KeyV', '^V'],
+    ];
 
     const preventBlur = (btn) => {
       btn.addEventListener('pointerdown', (e) => e.preventDefault());

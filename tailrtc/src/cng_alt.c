@@ -1,4 +1,3 @@
-#if defined(_WIN32)
 
 #define MBEDTLS_ALLOW_PRIVATE_ACCESS
 
@@ -785,7 +784,3 @@ int mbedtls_ecdsa_verify(mbedtls_ecp_group *grp,
     return BCRYPT_SUCCESS(st) ? 0 : MBEDTLS_ERR_ECP_VERIFY_FAILED;
 }
 #endif
-
-#else
-typedef int tailrtc_cng_alt_unused_t;
-#endif /* _WIN32 */

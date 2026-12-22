@@ -6,7 +6,6 @@ import http.server
 import json
 import os
 import platform
-import shutil
 import subprocess
 import threading
 import time
@@ -19,7 +18,7 @@ EXTENSION_PREFIXES = ("chrome-extension://", "moz-extension://")
 
 MOCK_STATUS: dict[str, Any] = {
     "name": "smoke-host",
-    "platform": "darwin",
+    "platform": "windows",
     "screenRecording": True,
     "accessibility": True,
     "virtualDisplays": True,
@@ -39,28 +38,15 @@ def find_chrome(explicit: str | None = None) -> str:
         candidates.append(env_chrome)
 
     system = platform.system()
-    if system == "Darwin":
-        candidates.extend([
-            "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-            "/Applications/Google Chrome Canary.app/Contents/MacOS/Google Chrome Canary",
-            "/Applications/Chromium.app/Contents/MacOS/Chromium",
-            "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
-        ])
-    elif system == "Windows":
-        for root in (
-            os.environ.get("PROGRAMFILES", r"C:\Program Files"),
-            os.environ.get("PROGRAMFILES(X86)", r"C:\Program Files (x86)"),
-            os.environ.get("LOCALAPPDATA", ""),
-        ):
-            if not root:
-                continue
-            candidates.append(os.path.join(root, "Google", "Chrome", "Application", "chrome.exe"))
-            candidates.append(os.path.join(root, "Microsoft", "Edge", "Application", "msedge.exe"))
-    else:
-        for name in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser"):
-            found = shutil.which(name)
-            if found:
-                candidates.append(found)
+    for root in (
+        os.environ.get("PROGRAMFILES", r"C:\Program Files"),
+        os.environ.get("PROGRAMFILES(X86)", r"C:\Program Files (x86)"),
+        os.environ.get("LOCALAPPDATA", ""),
+    ):
+        if not root:
+            continue
+        candidates.append(os.path.join(root, "Google", "Chrome", "Application", "chrome.exe"))
+        candidates.append(os.path.join(root, "Microsoft", "Edge", "Application", "msedge.exe"))
 
     for path in candidates:
         if path and os.path.isfile(path):
@@ -100,8 +86,6 @@ def launch_chrome(
     ]
     if extra_flags:
         flags.extend(extra_flags)
-    if not headed and platform.system() == "Linux":
-        flags.extend(["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"])
     flags.append("about:blank")
 
     stderr_file = profile_dir / "chrome-stderr.log"
@@ -352,8 +336,9 @@ def run_swap_ctrl_cmd_check(
     wait_until: Any,
 ) -> None:
     """Verify cross-OS Swap Ctrl / Cmd UI toggle swaps ControlLeft <-> MetaLeft in binary DataChannel frames."""
-    is_mac = bool(cdp.evaluate("/Mac/i.test(navigator.platform || navigator.userAgent || '')", session_id))
-    status_state["platform"] = "windows" if is_mac else "macos"
+    # The swap toggle is only offered to Mac clients, so pose as one.
+    cdp.evaluate("Object.defineProperty(navigator, 'platform', { configurable: true, get: () => 'MacIntel' })", session_id)
+    status_state["platform"] = "windows"
     status_state["displays"] = [
         {
             "id": "swap-1",

@@ -20,7 +20,7 @@ def run_match_screen_orientation_check(
     status_state.clear()
     status_state.update({
         "name": "smoke-host",
-        "platform": "macos",
+        "platform": "windows",
         "codecs": ["H264"],
         "screenRecording": True,
         "accessibility": True,
@@ -166,7 +166,7 @@ def run_desktop_actual_scaling_check(
             status_state.clear()
             status_state.update({
                 "name": "smoke-host",
-                "platform": "macos",
+                "platform": "windows",
                 "codecs": ["H264"],
                 "screenRecording": True,
                 "accessibility": True,

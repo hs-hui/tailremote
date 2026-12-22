@@ -1,4 +1,3 @@
-#if (defined(__APPLE__) || defined(_WIN32))
 
 #define MBEDTLS_ALLOW_PRIVATE_ACCESS
 
@@ -124,13 +123,6 @@ int mbedtls_ecp_group_copy(mbedtls_ecp_group *dst, const mbedtls_ecp_group *src)
     }
     int ret = mbedtls_ecp_group_load(dst, src->id);
     if (ret != 0) return ret;
-#if defined(__APPLE__)
-    if (src->has_cached_key) {
-        memcpy(dst->cached_d, src->cached_d, sizeof(dst->cached_d));
-        memcpy(dst->cached_pub, src->cached_pub, sizeof(dst->cached_pub));
-        dst->has_cached_key = 1u;
-    }
-#endif
     return 0;
 }
 
@@ -374,7 +366,3 @@ int mbedtls_ecdsa_genkey(mbedtls_ecdsa_context *ctx,
     return mbedtls_ecp_gen_key(gid, ctx, f_rng, p_rng);
 }
 #endif
-
-#else
-typedef int tailrtc_ecp_p256_alt_unused_t;
-#endif /* __APPLE__ || _WIN32 */

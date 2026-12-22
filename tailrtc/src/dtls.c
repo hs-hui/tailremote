@@ -74,16 +74,8 @@ struct tailrtc_dtls_s {
     mbedtls_tls_prf_types tls_prf_type;
 };
 
-#if defined(_WIN32)
 #define DTLS_RNG_FN     tailrtc_cng_random
 #define DTLS_RNG_CTX(d) NULL
-#elif defined(__APPLE__)
-#define DTLS_RNG_FN     tailrtc_apple_random
-#define DTLS_RNG_CTX(d) NULL
-#else
-#define DTLS_RNG_FN     tailrtc_linux_random
-#define DTLS_RNG_CTX(d) NULL
-#endif
 
 static const mbedtls_ssl_srtp_profile k_srtp_profiles[] = {
     MBEDTLS_TLS_SRTP_AES128_CM_HMAC_SHA1_80,

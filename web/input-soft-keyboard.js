@@ -22,7 +22,7 @@ export function canSwapCtrlCmd(hostPlatform, touchViewer = false) {
   const ua = typeof navigator !== 'undefined' ? (navigator.userAgent || '') : '';
   const plat = typeof navigator !== 'undefined' ? (navigator.platform || ua) : '';
   if (/iPhone|iPad|iPod|Android/i.test(ua)) return false;
-  return /Mac/i.test(plat) ? (hostPlatform === 'windows' || hostPlatform === 'linux') : hostPlatform === 'macos';
+  return /Mac/i.test(plat);
 }
 
 export function isClipboardShortcut(code, mods) {

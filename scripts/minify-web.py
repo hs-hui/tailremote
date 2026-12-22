@@ -429,7 +429,7 @@ def _find_esbuild() -> str:
             raise RuntimeError(f"ESBUILD_PATH does not exist: {env_path}")
         found = env_path
     else:
-        found = next((p for c in ("esbuild", "/opt/homebrew/bin/esbuild", "/usr/local/bin/esbuild") if (p := shutil.which(c))), "")
+        found = next((p for c in ("esbuild", "/usr/local/bin/esbuild") if (p := shutil.which(c))), "")
     expected_ver = os.environ.get("ESBUILD_VERSION", "").strip()
     if expected_ver:
         if not found:

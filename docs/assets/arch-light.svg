@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 228" width="900" height="228" role="img" aria-label="TailRemote Zero-Relay P2P Architecture (Light)">
   <title>TailRemote Zero-Relay P2P Architecture</title>
-  <desc>Diagram showing any browser connecting directly to a macOS, Windows, or Omarchy TailRemote host via WebRTC DTLS/SRTP over Tailscale WireGuard or LAN with no cloud relay server.</desc>
+  <desc>Diagram showing any browser connecting directly to a Windows TailRemote host via WebRTC DTLS/SRTP over Tailscale WireGuard or LAN with no cloud relay server.</desc>
   <defs>
     <style>
       .sans { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Inter, sans-serif; }
@@ -45,7 +45,7 @@
     <use href="#icCL" fill="#f4f8ff"/>
   </svg>
   <text x="78" y="56" class="sans" font-size="15" font-weight="650" fill="#0f172a">TailRemote Host</text>
-  <text x="78" y="74" class="sans" font-size="11.5" font-weight="500" fill="#15803d">macOS · Windows · Omarchy</text>
+  <text x="78" y="74" class="sans" font-size="11.5" font-weight="500" fill="#15803d">Windows</text>
 
   <rect x="36" y="96" width="208" height="38" rx="8" fill="#f1f5f9"/>
   <text x="140" y="119.5" text-anchor="middle" class="sans" font-size="12.5" font-weight="500" fill="#1e293b">HW HEVC · H.264</text>

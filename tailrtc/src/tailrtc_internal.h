@@ -500,11 +500,7 @@ struct tailrtc_s {
     tailrtc_sock_t sock;
     int is_dual_stack;
     uint16_t local_port;
-#if defined(_WIN32)
     tailrtc_sock_t wake_sock;
-#else
-    int wake_pipe[2];
-#endif
     _Atomic int tailscale_only;
 
     char local_ufrag[16];
@@ -582,12 +578,8 @@ struct tailrtc_s {
     _Atomic uint32_t desired_max_bps;
     _Atomic int limits_dirty;
 
-#if defined(_WIN32)
     HANDLE io_thread;
     DWORD io_thread_id;
-#else
-    pthread_t io_thread;
-#endif
     int io_thread_started;
     _Atomic int stop_flag;
     _Atomic int destroy_deferred;

@@ -296,7 +296,7 @@ def main() -> int:
             if not stale_ok or not all(stale_ok.values()):
                 raise RuntimeError(f"Stale display/update regression check failed: {stale_ok!r}")
 
-            # Notch-aware fullscreen Match Screen check (macOS host, Windows host, external 1080p)
+            # Notch-aware fullscreen Match Screen check (notched client, external 1080p)
             def wait_until(pred, err_msg: Any, timeout: float = 10.0) -> None:
                 dl = time.monotonic() + timeout
                 while time.monotonic() < dl:
@@ -384,39 +384,7 @@ def main() -> int:
                 session_id,
             )
 
-            # 1) Notched MacBook fullscreen against macOS host
-            status_state["platform"] = "macos"
-            status_state["displays"] = [
-                {
-                    "id": "mac-1",
-                    "name": "Mac Display",
-                    "width": 1280,
-                    "height": 832,
-                    "pixelWidth": 2560,
-                    "pixelHeight": 1664,
-                    "primary": True,
-                    "isVirtual": False,
-                    "modes": [[1280, 832, 2], [1280, 800, 2], [1920, 1080, 1]],
-                }
-            ]
-            mode_requests.clear()
-            load_display_and_open_panel("mac-1")
-            mac_before = read_match_state()
-            if mac_before != {"label": "Match my screen (1280 × 800)", "disabled": False, "dotHidden": False}:
-                raise RuntimeError(f"Notched macOS fullscreen pre-match mismatch: {mac_before!r}")
-
-            cdp.evaluate("document.querySelector('#panel [data-match]').click()", session_id)
-            wait_until(
-                lambda: len(mode_requests) >= 1 and cdp.evaluate("document.querySelector('#panel [data-match]')?.disabled === true", session_id),
-                lambda: f"Timed out waiting for notched macOS Match Screen POST: {match_diag()!r}",
-            )
-            if mode_requests[-1] != ("/api/displays/mac-1/mode", {"width": 1280, "height": 800, "hiDPI": True}):
-                raise RuntimeError(f"Unexpected macOS mode POST payload: {mode_requests[-1]!r}")
-            mac_after = read_match_state()
-            if mac_after != {"label": "Matched (1280 × 800)", "disabled": True, "dotHidden": True}:
-                raise RuntimeError(f"Notched macOS fullscreen post-match mismatch: {mac_after!r}")
-
-            # 2) Notched MacBook fullscreen against Windows host
+            # 1) Notched MacBook fullscreen client
             status_state["platform"] = "windows"
             win_modes[:] = [{"width": 2560, "height": 1664}, {"width": 2560, "height": 1600}]
             status_state["displays"] = [
@@ -449,7 +417,7 @@ def main() -> int:
             if not cdp.evaluate("document.getElementById('displayMismatchDot').hidden === true", session_id):
                 raise RuntimeError("Windows #displayMismatchDot stayed visible after matching 2560x1600")
 
-            # 3) External 1920x1080 display fullscreen (already matched)
+            # 2) External 1920x1080 display fullscreen (already matched)
             cdp.evaluate(
                 """(() => {
                   window.__trMock = { sw: 1920, sh: 1080, dpr: 1, stageW: 1920, stageH: 1080, fs: true };
@@ -458,7 +426,7 @@ def main() -> int:
                 })()""",
                 session_id,
             )
-            status_state["platform"] = "macos"
+            status_state["platform"] = "windows"
             status_state["displays"] = [
                 {
                     "id": "ext-1",
@@ -469,15 +437,16 @@ def main() -> int:
                     "pixelHeight": 1080,
                     "primary": True,
                     "isVirtual": False,
-                    "modes": [[1920, 1080, 1]],
+                    "modes": [{"width": 1920, "height": 1080}],
                 }
             ]
+            win_modes[:] = [{"width": 1920, "height": 1080}]
             load_display_and_open_panel("ext-1")
             ext_state = read_match_state()
             if ext_state != {"label": "Matched (1920 × 1080)", "disabled": True, "dotHidden": True}:
                 raise RuntimeError(f"External 1080p fullscreen match check failed: {ext_state!r}")
 
-            # 4) Delayed stale /api/status across panel close + reopen while mode POST is in flight
+            # 3) Delayed stale /api/status across panel close + reopen while mode POST is in flight
             cdp.evaluate(
                 """(() => {
                   window.__trMock = { sw: 1280, sh: 832, dpr: 2, stageW: 1280, stageH: 800, fs: true };
@@ -486,22 +455,23 @@ def main() -> int:
                 })()""",
                 session_id,
             )
-            status_state["platform"] = "macos"
+            status_state["platform"] = "windows"
             status_state["displays"] = [
                 {
-                    "id": "mac-race",
-                    "name": "Mac Race Display",
-                    "width": 1280,
-                    "height": 832,
+                    "id": "win-race",
+                    "name": "Win Race Display",
+                    "width": 2560,
+                    "height": 1664,
                     "pixelWidth": 2560,
                     "pixelHeight": 1664,
                     "primary": True,
                     "isVirtual": False,
-                    "modes": [[1280, 832, 2], [1280, 800, 2]],
+                    "modes": [{"width": 2560, "height": 1664}, {"width": 2560, "height": 1600}],
                 }
             ]
+            win_modes[:] = [{"width": 2560, "height": 1664}, {"width": 2560, "height": 1600}]
             mode_requests.clear()
-            load_display_and_open_panel("mac-race")
+            load_display_and_open_panel("win-race")
             post_gate = threading.Event()
             post_seen = threading.Event()
             stale_gate = threading.Event()
@@ -517,7 +487,7 @@ def main() -> int:
             cdp.evaluate("document.getElementById('displayButton').click()", session_id)
             cdp.evaluate("document.getElementById('displayButton').click()", session_id)
             wait_until(
-                lambda: race_hooks["stale_held"] >= 2,
+                lambda: race_hooks["stale_held"] >= 1,
                 lambda: f"Timed out holding reopened panel stale /api/status responses: {race_hooks['stale_held']}",
             )
             post_gate.set()
@@ -527,7 +497,7 @@ def main() -> int:
             )
             stale_gate.set()
             wait_until(
-                lambda: race_hooks["stale_sent"] >= 2,
+                lambda: race_hooks["stale_sent"] >= 1,
                 "Timed out releasing held stale /api/status responses",
             )
             cdp.evaluate("fetch('/api/config', { cache: 'no-store' }).then(() => true)", session_id)
@@ -535,10 +505,10 @@ def main() -> int:
             race_hooks.pop("mode_post_seen", None)
             race_hooks.pop("stale_status_gate", None)
             race_after = read_match_state()
-            if race_after != {"label": "Matched (1280 × 800)", "disabled": True, "dotHidden": True}:
+            if race_after != {"label": "Matched (2560 × 1600)", "disabled": True, "dotHidden": True}:
                 raise RuntimeError(f"Stale /api/status overwrote applied mode after panel reopen: {race_after!r}")
 
-            # 5) Connected Windows mode change stays on existing WebRTC session unless reconnectRequired
+            # 4) Connected Windows mode change stays on existing WebRTC session unless reconnectRequired
             cdp.evaluate(
                 """(() => {
                   RTCPeerConnection.prototype.setRemoteDescription = () => Promise.resolve();
@@ -682,7 +652,7 @@ def main() -> int:
             if kb_check != {"lockCalls": [[]], "unlockCalls": 1, "tabPrevented": True}:
                 raise RuntimeError(f"Unexpected fullscreen Keyboard Lock check result: {kb_check!r}")
 
-            # 6) Cross-OS Swap Ctrl / Cmd toggles and swaps ControlLeft <-> MetaLeft in binary DataChannel frames
+            # 5) Cross-OS Swap Ctrl / Cmd toggles and swaps ControlLeft <-> MetaLeft in binary DataChannel frames
             run_swap_ctrl_cmd_check(cdp, session_id, status_state, wait_until)
 
             # 7) Real-browser rVFC + srcObject rebind recovery check

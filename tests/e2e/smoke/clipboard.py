@@ -27,148 +27,45 @@ def _read_local_os_clipboard() -> dict[str, Any] | None:
     """Read native OS clipboard formats (text, html, png, file paths) on local hosts."""
     system = platform.system()
     try:
-        if system == "Darwin":
-            jxa = (
-                'ObjC.import("AppKit"); ObjC.import("Foundation");'
-                'const pb = $.NSPasteboard.generalPasteboard;'
-                'const strFor = (t) => { const s = pb.stringForType(t); return s.isNil() ? null : ObjC.unwrap(s); };'
-                'const dataB64 = (t) => { const d = pb.dataForType(t); return d.isNil() ? null : ObjC.unwrap(d.base64EncodedStringWithOptions(0)); };'
-                'const types = []; const arr = pb.types;'
-                'for (let i = 0; i < arr.count; i++) types.push(ObjC.unwrap(arr.objectAtIndex(i)));'
-                'const files = [];'
-                'const rawItems = [];'
-                'const items = pb.pasteboardItems;'
-                'for (let i = 0; i < items.count; i++) {'
-                '  const item = items.objectAtIndex(i);'
-                '  const u = item.stringForType("public.file-url");'
-                '  if (!u.isNil()) {'
-                '    const ns = $.NSURL.URLWithString(u);'
-                '    if (!ns.isNil() && !ns.path.isNil()) files.push(ObjC.unwrap(ns.path));'
-                '  }'
-                '  const entry = {};'
-                '  const itypes = item.types;'
-                '  for (let j = 0; j < itypes.count; j++) {'
-                '    const t = ObjC.unwrap(itypes.objectAtIndex(j));'
-                '    const d = item.dataForType(t);'
-                '    if (!d.isNil()) entry[t] = ObjC.unwrap(d.base64EncodedStringWithOptions(0));'
-                '  }'
-                '  if (Object.keys(entry).length > 0) rawItems.push(entry);'
-                '}'
-                'JSON.stringify({'
-                '  empty: types.length === 0,'
-                '  text: strFor("public.utf8-plain-text"),'
-                '  html: strFor("public.html"),'
-                '  png_b64: dataB64("public.png"),'
-                '  tiff_b64: dataB64("public.tiff"),'
-                '  files: files,'
-                '  raw_items: rawItems,'
-                '  unsupported_formats: [],'
-                '});'
-            )
-            proc = subprocess.run(["osascript", "-l", "JavaScript", "-e", jxa], capture_output=True, text=True, timeout=10.0)
-            if proc.returncode == 0 and proc.stdout.strip():
-                return json.loads(proc.stdout.strip())
-        elif system == "Windows":
-            ps = (
-                "$ErrorActionPreference = 'Stop';"
-                "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8;"
-                "[Console]::InputEncoding = [System.Text.Encoding]::UTF8;"
-                "Add-Type -AssemblyName System.Windows.Forms;"
-                "Add-Type -AssemblyName System.Drawing;"
-                "$dataObj = [System.Windows.Forms.Clipboard]::GetDataObject();"
-                "$fmts = if ($null -ne $dataObj) { @($dataObj.GetFormats($false)) } else { @() };"
-                "$allowed = @('Text','UnicodeText','OEMText','System.String','Locale','HTML Format','PNG','Bitmap','System.Drawing.Bitmap','DeviceIndependentBitmap','FileDrop','FileName','FileNameW');"
-                "$unsupported = @($fmts | Where-Object { $allowed -notcontains $_ });"
-                "$empty = ($fmts.Count -eq 0);"
-                "$text = if ([System.Windows.Forms.Clipboard]::ContainsText()) { [System.Windows.Forms.Clipboard]::GetText() } else { $null };"
-                "$html = if ([System.Windows.Forms.Clipboard]::ContainsText([System.Windows.Forms.TextDataFormat]::Html)) { [System.Windows.Forms.Clipboard]::GetText([System.Windows.Forms.TextDataFormat]::Html) } else { $null };"
-                "$files = @(); if ([System.Windows.Forms.Clipboard]::ContainsFileDropList()) { $files = @([System.Windows.Forms.Clipboard]::GetFileDropList()) };"
-                "$pngB64 = $null;"
-                "if ([System.Windows.Forms.Clipboard]::ContainsData('PNG')) {"
-                "  $s = [System.Windows.Forms.Clipboard]::GetData('PNG');"
-                "  if ($s -is [System.IO.MemoryStream]) { $pngB64 = [Convert]::ToBase64String($s.ToArray()) }"
-                "};"
-                "if ($null -eq $pngB64 -and [System.Windows.Forms.Clipboard]::ContainsImage()) {"
-                "  $img = [System.Windows.Forms.Clipboard]::GetImage();"
-                "  if ($null -ne $img) {"
-                "    $ms = New-Object System.IO.MemoryStream;"
-                "    $img.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png);"
-                "    $pngB64 = [Convert]::ToBase64String($ms.ToArray());"
-                "    $ms.Dispose(); $img.Dispose();"
-                "  }"
-                "};"
-                "@{ empty = $empty; text = $text; html = $html; png_b64 = $pngB64; files = $files; unsupported_formats = $unsupported } | ConvertTo-Json -Compress"
-            )
-            proc = subprocess.run(
-                ["powershell", "-NoProfile", "-STA", "-Command", ps],
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                timeout=10.0,
-            )
-            if proc.returncode == 0 and proc.stdout.strip():
-                return json.loads(proc.stdout.strip())
-        else:
-            if not shutil.which("wl-paste"):
-                return None
-            types_proc = subprocess.run(["wl-paste", "--list-types"], capture_output=True, text=True, timeout=3.0)
-            types = [t.strip() for t in (types_proc.stdout or "").splitlines() if t.strip()]
-            if types_proc.returncode != 0:
-                err_lower = (types_proc.stderr or "").lower()
-                if "nothing is copied" in err_lower or "no selection" in err_lower:
-                    return {"empty": True, "text": None, "html": None, "png_b64": None, "files": [], "unsupported_formats": []}
-                return None
-            if not types:
-                return {"empty": True, "text": None, "html": None, "png_b64": None, "files": [], "unsupported_formats": []}
-            allowed_linux = {
-                "text/plain", "text/plain;charset=utf-8",
-                "text/html", "image/png", "text/uri-list",
-            }
-            unsupported = [t for t in types if t not in allowed_linux]
-            text_val = None
-            html_val = None
-            png_b64 = None
-            uri_list_raw = None
-            files: list[str] = []
-            if "text/plain;charset=utf-8" in types or "text/plain" in types:
-                p = subprocess.run(["wl-paste", "--no-newline", "-t", "text/plain"], capture_output=True, timeout=3.0)
-                if p.returncode != 0:
-                    return None
-                text_val = p.stdout.decode("utf-8", errors="replace")
-            if "text/html" in types:
-                p = subprocess.run(["wl-paste", "--no-newline", "-t", "text/html"], capture_output=True, timeout=3.0)
-                if p.returncode != 0:
-                    return None
-                html_val = p.stdout.decode("utf-8", errors="replace")
-            if "image/png" in types:
-                p = subprocess.run(["wl-paste", "-t", "image/png"], capture_output=True, timeout=3.0)
-                if p.returncode != 0 or not p.stdout:
-                    return None
-                png_b64 = base64.b64encode(p.stdout).decode("ascii")
-            if "text/uri-list" in types:
-                p = subprocess.run(["wl-paste", "-t", "text/uri-list"], capture_output=True, timeout=3.0)
-                if p.returncode != 0:
-                    return None
-                uri_list_raw = p.stdout.decode("utf-8", errors="replace")
-                for line in uri_list_raw.splitlines():
-                    if line.startswith("file://"):
-                        files.append(urllib.parse.unquote(urllib.parse.urlparse(line).path))
-            format_count = sum(
-                1
-                for present in (uri_list_raw is not None, bool(png_b64), html_val is not None, text_val is not None)
-                if present
-            )
-            if format_count > 1:
-                unsupported.append("multi-format")
-            return {
-                "empty": False,
-                "text": text_val,
-                "html": html_val,
-                "png_b64": png_b64,
-                "uri_list_raw": uri_list_raw,
-                "files": files,
-                "unsupported_formats": unsupported,
-            }
+        ps = (
+            "$ErrorActionPreference = 'Stop';"
+            "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8;"
+            "[Console]::InputEncoding = [System.Text.Encoding]::UTF8;"
+            "Add-Type -AssemblyName System.Windows.Forms;"
+            "Add-Type -AssemblyName System.Drawing;"
+            "$dataObj = [System.Windows.Forms.Clipboard]::GetDataObject();"
+            "$fmts = if ($null -ne $dataObj) { @($dataObj.GetFormats($false)) } else { @() };"
+            "$allowed = @('Text','UnicodeText','OEMText','System.String','Locale','HTML Format','PNG','Bitmap','System.Drawing.Bitmap','DeviceIndependentBitmap','FileDrop','FileName','FileNameW');"
+            "$unsupported = @($fmts | Where-Object { $allowed -notcontains $_ });"
+            "$empty = ($fmts.Count -eq 0);"
+            "$text = if ([System.Windows.Forms.Clipboard]::ContainsText()) { [System.Windows.Forms.Clipboard]::GetText() } else { $null };"
+            "$html = if ([System.Windows.Forms.Clipboard]::ContainsText([System.Windows.Forms.TextDataFormat]::Html)) { [System.Windows.Forms.Clipboard]::GetText([System.Windows.Forms.TextDataFormat]::Html) } else { $null };"
+            "$files = @(); if ([System.Windows.Forms.Clipboard]::ContainsFileDropList()) { $files = @([System.Windows.Forms.Clipboard]::GetFileDropList()) };"
+            "$pngB64 = $null;"
+            "if ([System.Windows.Forms.Clipboard]::ContainsData('PNG')) {"
+            "  $s = [System.Windows.Forms.Clipboard]::GetData('PNG');"
+            "  if ($s -is [System.IO.MemoryStream]) { $pngB64 = [Convert]::ToBase64String($s.ToArray()) }"
+            "};"
+            "if ($null -eq $pngB64 -and [System.Windows.Forms.Clipboard]::ContainsImage()) {"
+            "  $img = [System.Windows.Forms.Clipboard]::GetImage();"
+            "  if ($null -ne $img) {"
+            "    $ms = New-Object System.IO.MemoryStream;"
+            "    $img.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png);"
+            "    $pngB64 = [Convert]::ToBase64String($ms.ToArray());"
+            "    $ms.Dispose(); $img.Dispose();"
+            "  }"
+            "};"
+            "@{ empty = $empty; text = $text; html = $html; png_b64 = $pngB64; files = $files; unsupported_formats = $unsupported } | ConvertTo-Json -Compress"
+        )
+        proc = subprocess.run(
+            ["powershell", "-NoProfile", "-STA", "-Command", ps],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=10.0,
+        )
+        if proc.returncode == 0 and proc.stdout.strip():
+            return json.loads(proc.stdout.strip())
     except Exception:
         return None
     return None
@@ -180,100 +77,47 @@ def _restore_local_os_clipboard(snap: dict[str, Any] | None) -> bool:
         return False
     system = platform.system()
     try:
-        if system == "Darwin":
-            jxa = (
-                'ObjC.import("AppKit"); ObjC.import("Foundation");'
-                'const raw = $.NSFileHandle.fileHandleWithStandardInput.readDataToEndOfFile;'
-                'const str = $.NSString.alloc.initWithDataEncoding(raw, $.NSUTF8StringEncoding);'
-                'const snap = JSON.parse(ObjC.unwrap(str));'
-                'const pb = $.NSPasteboard.generalPasteboard;'
-                'pb.clearContents;'
-                'if (!snap.empty && Array.isArray(snap.raw_items) && snap.raw_items.length > 0) {'
-                '  const objs = $.NSMutableArray.alloc.init;'
-                '  for (const entry of snap.raw_items) {'
-                '    const item = $.NSPasteboardItem.alloc.init;'
-                '    for (const [t, b64] of Object.entries(entry)) {'
-                '      const d = $.NSData.alloc.initWithBase64EncodedStringOptions(b64, 0);'
-                '      if (!d.isNil()) item.setDataForType(d, t);'
-                '    }'
-                '    objs.addObject(item);'
-                '  }'
-                '  pb.writeObjects(objs);'
-                '}'
-            )
+        if snap.get("empty"):
             proc = subprocess.run(
-                ["osascript", "-l", "JavaScript", "-e", jxa],
-                input=json.dumps(snap).encode("utf-8"),
+                ["powershell", "-NoProfile", "-STA", "-Command", "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Clipboard]::Clear()"],
                 capture_output=True,
-                timeout=10.0,
+                timeout=5.0,
             )
             return proc.returncode == 0
-        elif system == "Windows":
-            if snap.get("empty"):
-                proc = subprocess.run(
-                    ["powershell", "-NoProfile", "-STA", "-Command", "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Clipboard]::Clear()"],
-                    capture_output=True,
-                    timeout=5.0,
-                )
-                return proc.returncode == 0
-            ps = (
-                "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8;"
-                "[Console]::InputEncoding = [System.Text.Encoding]::UTF8;"
-                "Add-Type -AssemblyName System.Windows.Forms;"
-                "Add-Type -AssemblyName System.Drawing;"
-                "$snap = [Console]::In.ReadToEnd() | ConvertFrom-Json;"
-                "$obj = New-Object System.Windows.Forms.DataObject;"
-                "$hasAny = $false;"
-                "if ($null -ne $snap.files -and $snap.files.Count -gt 0) {"
-                "  $sc = New-Object System.Collections.Specialized.StringCollection;"
-                "  foreach ($f in $snap.files) { [void]$sc.Add([string]$f) };"
-                "  $obj.SetFileDropList($sc); $hasAny = $true;"
-                "};"
-                "if ($null -ne $snap.png_b64) {"
-                "  $bytes = [Convert]::FromBase64String([string]$snap.png_b64);"
-                "  $msRaw = New-Object System.IO.MemoryStream(,$bytes);"
-                "  $obj.SetData('PNG', $msRaw);"
-                "  $msImg = New-Object System.IO.MemoryStream(,$bytes);"
-                "  $img = [System.Drawing.Image]::FromStream($msImg);"
-                "  $obj.SetImage($img); $hasAny = $true;"
-                "};"
-                "if ($null -ne $snap.html) { $obj.SetData([System.Windows.Forms.DataFormats]::Html, [string]$snap.html); $hasAny = $true };"
-                "if ($null -ne $snap.text) { $obj.SetData([System.Windows.Forms.DataFormats]::UnicodeText, [string]$snap.text); $hasAny = $true };"
-                "if ($hasAny) { [System.Windows.Forms.Clipboard]::SetDataObject($obj, $true) } else { exit 1 }"
-            )
-            proc = subprocess.run(
-                ["powershell", "-NoProfile", "-STA", "-Command", ps],
-                input=json.dumps(snap),
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                timeout=10.0,
-            )
-            return proc.returncode == 0
-        else:
-            if not shutil.which("wl-copy"):
-                return False
-            if snap.get("empty"):
-                proc = subprocess.run(["wl-copy", "--clear"], capture_output=True, timeout=3.0)
-                return proc.returncode == 0
-            if snap.get("uri_list_raw") is not None:
-                proc = subprocess.run(
-                    ["wl-copy", "--type", "text/uri-list"],
-                    input=snap["uri_list_raw"].encode("utf-8"),
-                    capture_output=True,
-                    timeout=3.0,
-                )
-                return proc.returncode == 0
-            if snap.get("png_b64") is not None:
-                proc = subprocess.run(["wl-copy", "-t", "image/png"], input=base64.b64decode(snap["png_b64"]), capture_output=True, timeout=3.0)
-                return proc.returncode == 0
-            if snap.get("html") is not None:
-                proc = subprocess.run(["wl-copy", "-t", "text/html"], input=snap["html"].encode("utf-8"), capture_output=True, timeout=3.0)
-                return proc.returncode == 0
-            if snap.get("text") is not None:
-                proc = subprocess.run(["wl-copy", "-t", "text/plain"], input=snap["text"].encode("utf-8"), capture_output=True, timeout=3.0)
-                return proc.returncode == 0
-            return False
+        ps = (
+            "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8;"
+            "[Console]::InputEncoding = [System.Text.Encoding]::UTF8;"
+            "Add-Type -AssemblyName System.Windows.Forms;"
+            "Add-Type -AssemblyName System.Drawing;"
+            "$snap = [Console]::In.ReadToEnd() | ConvertFrom-Json;"
+            "$obj = New-Object System.Windows.Forms.DataObject;"
+            "$hasAny = $false;"
+            "if ($null -ne $snap.files -and $snap.files.Count -gt 0) {"
+            "  $sc = New-Object System.Collections.Specialized.StringCollection;"
+            "  foreach ($f in $snap.files) { [void]$sc.Add([string]$f) };"
+            "  $obj.SetFileDropList($sc); $hasAny = $true;"
+            "};"
+            "if ($null -ne $snap.png_b64) {"
+            "  $bytes = [Convert]::FromBase64String([string]$snap.png_b64);"
+            "  $msRaw = New-Object System.IO.MemoryStream(,$bytes);"
+            "  $obj.SetData('PNG', $msRaw);"
+            "  $msImg = New-Object System.IO.MemoryStream(,$bytes);"
+            "  $img = [System.Drawing.Image]::FromStream($msImg);"
+            "  $obj.SetImage($img); $hasAny = $true;"
+            "};"
+            "if ($null -ne $snap.html) { $obj.SetData([System.Windows.Forms.DataFormats]::Html, [string]$snap.html); $hasAny = $true };"
+            "if ($null -ne $snap.text) { $obj.SetData([System.Windows.Forms.DataFormats]::UnicodeText, [string]$snap.text); $hasAny = $true };"
+            "if ($hasAny) { [System.Windows.Forms.Clipboard]::SetDataObject($obj, $true) } else { exit 1 }"
+        )
+        proc = subprocess.run(
+            ["powershell", "-NoProfile", "-STA", "-Command", ps],
+            input=json.dumps(snap),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=10.0,
+        )
+        return proc.returncode == 0
     except Exception:
         return False
 
@@ -345,11 +189,7 @@ def run_clipboard_smoke(cdp: CDPClient, session_id: str, url: str) -> CheckResul
         ) or {}
         cb_html = _read_local_os_clipboard()
         got_html_text = str(html_res.get("text") or "")
-        http_text_ok = (
-            (got_html_text == "" or html_text in got_html_text)
-            if platform.system() == "Linux"
-            else (got_html_text == html_text)
-        )
+        http_text_ok = got_html_text == html_text
         html_ok = (
             bool(html_res.get("postOk"))
             and bool(html_res.get("getOk"))
@@ -407,10 +247,7 @@ def run_clipboard_smoke(cdp: CDPClient, session_id: str, url: str) -> CheckResul
                         file_match = True
                 except OSError:
                     pass
-        if platform.system() in ("Darwin", "Windows"):
-            png_ok = bool(png_res.get("ok")) and direct_match and file_match
-        else:
-            png_ok = bool(png_res.get("ok")) and (direct_match or file_match)
+        png_ok = bool(png_res.get("ok")) and direct_match and file_match
 
         # 6d. Remote-internal preservation via live viewer paste/focus sync path
         preserve_res = cdp.evaluate(

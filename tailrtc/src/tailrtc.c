@@ -4,22 +4,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#if defined(_WIN32)
 #include <mswsock.h>
 #ifndef SIO_UDP_CONNRESET
 #define SIO_UDP_CONNRESET _WSAIOW(IOC_VENDOR, 12)
 #endif
-#else
-#include <errno.h>
-#include <fcntl.h>
-#include <strings.h>
-#include <sys/time.h>
-#if !defined(__APPLE__)
-#include <sys/random.h>
-#endif
-#endif
 
-#if defined(_WIN32)
 static tailrtc_once_t g_wsa_once = TAILRTC_ONCE_INIT;
 static int g_wsa_status = -1;
 static void wsa_init_once(void)
@@ -75,28 +64,6 @@ uint64_t tailrtc_now_unix_us(void)
     const uint64_t k_epoch_diff_us = 11644473600000000ULL;
     return (us1601 > k_epoch_diff_us) ? (us1601 - k_epoch_diff_us) : 0ULL;
 }
-#else
-uint64_t tailrtc_now_ms(void)
-{
-    struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (uint64_t)ts.tv_sec * 1000ULL + (uint64_t)(ts.tv_nsec / 1000000L);
-}
-
-uint64_t tailrtc_now_us(void)
-{
-    struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (uint64_t)ts.tv_sec * 1000000ULL + (uint64_t)(ts.tv_nsec / 1000L);
-}
-
-uint64_t tailrtc_now_unix_us(void)
-{
-    struct timeval tv;
-    gettimeofday(&tv, NULL);
-    return (uint64_t)tv.tv_sec * 1000000ULL + (uint64_t)tv.tv_usec;
-}
-#endif
 
 static int random_alnum(char *out, size_t count)
 {
@@ -116,27 +83,16 @@ static int random_alnum(char *out, size_t count)
 
 static void set_nonblocking(tailrtc_sock_t fd)
 {
-#if defined(_WIN32)
     u_long one = 1;
     (void)ioctlsocket(fd, FIONBIO, &one);
-#else
-    int flags = fcntl(fd, F_GETFL, 0);
-    if (flags >= 0) {
-        (void)fcntl(fd, F_SETFL, flags | O_NONBLOCK);
-    }
-#endif
 }
 
 static void disable_udp_connreset(tailrtc_sock_t fd)
 {
-#if defined(_WIN32)
     BOOL new_behavior = FALSE;
     DWORD bytes = 0;
     (void)WSAIoctl(fd, SIO_UDP_CONNRESET, &new_behavior, sizeof(new_behavior),
                    NULL, 0, &bytes, NULL, NULL);
-#else
-    (void)fd;
-#endif
 }
 
 static int offer_video_send_enabled(const tailrtc_sdp_offer_t *offer)
@@ -168,21 +124,10 @@ void tailrtc_free_resources(tailrtc_t *rtc)
         tailrtc_sock_close(rtc->sock);
         rtc->sock = TAILRTC_INVALID_SOCK;
     }
-#if defined(_WIN32)
     if (tailrtc_sock_is_valid(rtc->wake_sock)) {
         tailrtc_sock_close(rtc->wake_sock);
         rtc->wake_sock = TAILRTC_INVALID_SOCK;
     }
-#else
-    if (rtc->wake_pipe[0] >= 0) {
-        close(rtc->wake_pipe[0]);
-        rtc->wake_pipe[0] = -1;
-    }
-    if (rtc->wake_pipe[1] >= 0) {
-        close(rtc->wake_pipe[1]);
-        rtc->wake_pipe[1] = -1;
-    }
-#endif
 
     tailrtc_mutex_destroy(&rtc->send_lock);
     tailrtc_mutex_destroy(&rtc->audio_lock);
@@ -192,11 +137,9 @@ void tailrtc_free_resources(tailrtc_t *rtc)
 
 tailrtc_t *tailrtc_create(const tailrtc_config_t *config)
 {
-#if defined(_WIN32)
     if (ensure_wsa_init() != 0) {
         return NULL;
     }
-#endif
     if (tailrtc_srtp_global_init() != 0) {
         return NULL;
     }
@@ -206,12 +149,7 @@ tailrtc_t *tailrtc_create(const tailrtc_config_t *config)
         return NULL;
     }
     rtc->sock = TAILRTC_INVALID_SOCK;
-#if defined(_WIN32)
     rtc->wake_sock = TAILRTC_INVALID_SOCK;
-#else
-    rtc->wake_pipe[0] = -1;
-    rtc->wake_pipe[1] = -1;
-#endif
     rtc->rtx_seq = 1u;
     rtc->twcc_seq = 1u;
 
@@ -314,7 +252,6 @@ tailrtc_t *tailrtc_create(const tailrtc_config_t *config)
     (void)tailrtc_setsockopt(rtc->sock, SOL_SOCKET, SO_SNDBUF, &buf_sz, sizeof(buf_sz));
     (void)tailrtc_setsockopt(rtc->sock, SOL_SOCKET, SO_RCVBUF, &buf_sz, sizeof(buf_sz));
 
-#if defined(_WIN32)
     rtc->wake_sock = socket(AF_INET, SOCK_DGRAM, 0);
     if (!tailrtc_sock_is_valid(rtc->wake_sock)) {
         tailrtc_destroy(rtc);
@@ -334,14 +271,6 @@ tailrtc_t *tailrtc_create(const tailrtc_config_t *config)
     }
     set_nonblocking(rtc->wake_sock);
     disable_udp_connreset(rtc->wake_sock);
-#else
-    if (pipe(rtc->wake_pipe) != 0) {
-        tailrtc_destroy(rtc);
-        return NULL;
-    }
-    set_nonblocking(rtc->wake_pipe[0]);
-    set_nonblocking(rtc->wake_pipe[1]);
-#endif
 
     if (random_alnum(rtc->local_ufrag, 8) != 0 ||
         random_alnum(rtc->local_pwd, 24) != 0 ||
@@ -381,7 +310,6 @@ void tailrtc_destroy(tailrtc_t *rtc)
     tailrtc_wake_io_thread(rtc);
 
     if (rtc->io_thread_started) {
-#if defined(_WIN32)
         if (GetCurrentThreadId() == rtc->io_thread_id) {
             atomic_store_explicit(&rtc->destroy_deferred, 1, memory_order_release);
             rtc->io_thread_started = 0;
@@ -393,16 +321,6 @@ void tailrtc_destroy(tailrtc_t *rtc)
         CloseHandle(rtc->io_thread);
         rtc->io_thread = NULL;
         rtc->io_thread_started = 0;
-#else
-        if (pthread_equal(pthread_self(), rtc->io_thread)) {
-            atomic_store_explicit(&rtc->destroy_deferred, 1, memory_order_release);
-            rtc->io_thread_started = 0;
-            (void)pthread_detach(rtc->io_thread);
-            return;
-        }
-        pthread_join(rtc->io_thread, NULL);
-        rtc->io_thread_started = 0;
-#endif
     }
 
     tailrtc_free_resources(rtc);

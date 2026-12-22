@@ -1,31 +1,18 @@
-#if !defined(TAILRTC_CRYPTO_OPENSSL)
 #define MBEDTLS_ALLOW_PRIVATE_ACCESS
-#endif
 
 #include "tailrtc_internal.h"
 #include "test_common.h"
 
-#if defined(TAILRTC_CRYPTO_OPENSSL)
-#include <openssl/evp.h>
-#else
 #include <mbedtls/aes.h>
 #include <mbedtls/ecdh.h>
 #include <mbedtls/ecdsa.h>
 #include <mbedtls/ecp.h>
 #include <mbedtls/md.h>
-#endif
 #include <string.h>
-#if !defined(_WIN32)
-#include <unistd.h>
-#endif
 
 static void test_sleep_ms(unsigned ms)
 {
-#if defined(_WIN32)
     Sleep(ms);
-#else
-    usleep(ms * 1000u);
-#endif
 }
 
 static void test_aes128_ctr(const uint8_t key[16],
@@ -36,15 +23,6 @@ static void test_aes128_ctr(const uint8_t key[16],
 {
     uint8_t iv[16];
     memcpy(iv, iv_in, sizeof(iv));
-#if defined(TAILRTC_CRYPTO_OPENSSL)
-    EVP_CIPHER_CTX *ctx = EVP_CIPHER_CTX_new();
-    CHECK(ctx != NULL);
-    int outl = 0;
-    CHECK(EVP_EncryptInit_ex2(ctx, EVP_aes_128_ctr(), key, iv, NULL) == 1);
-    CHECK(EVP_EncryptUpdate(ctx, out, &outl, in, (int)len) == 1);
-    CHECK(outl == (int)len);
-    EVP_CIPHER_CTX_free(ctx);
-#else
     mbedtls_aes_context aes;
     mbedtls_aes_init(&aes);
     CHECK(mbedtls_aes_setkey_enc(&aes, key, 128) == 0);
@@ -52,7 +30,6 @@ static void test_aes128_ctr(const uint8_t key[16],
     size_t nc = 0;
     CHECK(mbedtls_aes_crypt_ctr(&aes, len, &nc, iv, sb, in, out) == 0);
     mbedtls_aes_free(&aes);
-#endif
 }
 
 typedef struct pipe_q_s {
@@ -379,19 +356,6 @@ static void test_aes128_ctr_chunked_unaligned_4096(void)
 
     test_aes128_ctr(key, iv, plain, out_single, sizeof(plain));
 
-#if defined(TAILRTC_CRYPTO_OPENSSL)
-    EVP_CIPHER_CTX *ctx = EVP_CIPHER_CTX_new();
-    CHECK(ctx != NULL);
-    CHECK(EVP_EncryptInit_ex2(ctx, EVP_aes_128_ctr(), key, iv, NULL) == 1);
-    size_t off = 0;
-    for (int i = 0; i < 3; i++) {
-        int outl = 0;
-        CHECK(EVP_EncryptUpdate(ctx, out_chunked + off, &outl, plain + off, (int)chunks[i]) == 1);
-        CHECK(outl == (int)chunks[i]);
-        off += chunks[i];
-    }
-    EVP_CIPHER_CTX_free(ctx);
-#else
     mbedtls_aes_context aes;
     mbedtls_aes_init(&aes);
     CHECK(mbedtls_aes_setkey_enc(&aes, key, 128) == 0);
@@ -409,7 +373,6 @@ static void test_aes128_ctr_chunked_unaligned_4096(void)
     CHECK(nc_c == nc_s && nc_c == 0u);
     CHECK(memcmp(iv_c, iv_s, sizeof(iv_s)) == 0);
     mbedtls_aes_free(&aes);
-#endif
 
     CHECK(memcmp(out_single, out_chunked, sizeof(plain)) == 0);
     test_aes128_ctr(key, iv, out_chunked, out_dec, sizeof(plain));
@@ -845,7 +808,6 @@ static void test_srtp_rfc3711_edge_cases(const tailrtc_srtp_keys_t *tx_keys,
     tailrtc_srtp_destroy(rx);
 }
 
-#if !defined(TAILRTC_CRYPTO_OPENSSL)
 static int test_prng(void *ctx, unsigned char *buf, size_t len)
 {
     uint64_t *state = (uint64_t *)ctx;
@@ -924,7 +886,6 @@ static void test_p256_keypair_lifetime_beyond_32(void)
     mbedtls_ecp_keypair_free(&peer);
     mbedtls_ecp_keypair_free(&k0);
 }
-#endif
 
 int main(void)
 {
@@ -1020,10 +981,8 @@ int main(void)
     /* 8. 4,096-byte chunked unaligned AES-CTR across batch boundary */
     test_aes128_ctr_chunked_unaligned_4096();
 
-#if !defined(TAILRTC_CRYPTO_OPENSSL)
     /* 9. P-256 keypair lifetime beyond 32 generated keypairs */
     test_p256_keypair_lifetime_beyond_32();
-#endif
 
     printf("test_dtls_srtp: PASS\n");
     return 0;

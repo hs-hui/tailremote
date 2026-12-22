@@ -637,21 +637,12 @@ int tailrtc_drain_tx_slab(tailrtc_t *rtc)
                                       (const struct sockaddr *)&rtc->remote_addr,
                                       rtc->remote_addr_len);
         if (sent < 0) {
-#if defined(_WIN32)
             int err = WSAGetLastError();
             if (err == WSAEINTR) {
                 continue;
             }
             if (err == WSAEWOULDBLOCK || err == WSAENOBUFS) {
                 int is_nobufs = (err == WSAENOBUFS);
-#else
-            int err = errno;
-            if (err == EINTR) {
-                continue;
-            }
-            if (err == EAGAIN || err == EWOULDBLOCK || err == ENOBUFS) {
-                int is_nobufs = (err == ENOBUFS);
-#endif
                 uint64_t now_ms = tailrtc_now_ms();
                 if (rtc->socket_stall_since_ms == 0) {
                     rtc->socket_stall_since_ms = now_ms;

@@ -1,5 +1,5 @@
 import { api } from './api.js';
-import { displayModeControls, getDisplayModeVersion, resolveOfferMaxSize, sameOfferMaxSize, viewerMatchTarget, windowsDisplayModes } from './display-mode.js';
+import { displayModeControls, getDisplayModeVersion, resolveOfferMaxSize, sameOfferMaxSize, viewerMatchTarget } from './display-mode.js';
 import { localizeError, t } from './i18n.js';
 import { el, formatNetworkPath, renderStreamPanel, segmentedField } from './panel-stream.js';
 
@@ -285,13 +285,13 @@ export function installPanels({
           const creationGeneration = beginSelection();
           closePanel();
           const driverHintTimer =
-            hostData.platform === 'windows' && showToast
+            showToast
               ? setTimeout(() => {
                   if (isSelectionCurrent(creationGeneration)) showToast(t('panel.addingVirtualDriver'), 8000);
                 }, 1000)
               : null;
           try {
-            const created = await api('/api/displays', 'POST', viewerMatchTarget(hostData.platform, { virtual: true }));
+            const created = await api('/api/displays', 'POST', viewerMatchTarget());
             if (!isSelectionCurrent(creationGeneration)) return;
             await selectDisplay(created, true, creationGeneration);
           } catch (error) {
@@ -313,9 +313,7 @@ export function installPanels({
     // Render cached displays immediately on open.
     renderDisplayList(hostSnapshot);
 
-    const showModes =
-      hostSnapshot.displayModes !== false &&
-      (hostSnapshot.platform !== 'linux' || Boolean(getDisplay()?.isVirtual));
+    const showModes = hostSnapshot.displayModes !== false;
     let modeHost = null;
     const geometryChanged = (a, b) =>
       !a || !b || a.width !== b.width || a.height !== b.height || a.pixelWidth !== b.pixelWidth || a.pixelHeight !== b.pixelHeight;
@@ -347,11 +345,7 @@ export function installPanels({
         const connState = getCurrent()?.pc?.connectionState;
         if (applied && (updated.reconnectRequired || !getCurrent()?.id || connState === 'failed' || connState === 'disconnected' || connState === 'closed')) return connect();
       };
-      if (hostData.platform === 'windows') {
-        disposeModes = windowsDisplayModes(modeHost, getDisplay(), modeChanged, () => getCurrent()?.id);
-      } else {
-        disposeModes = displayModeControls(modeHost, getDisplay().id, modeChanged, hostData);
-      }
+      disposeModes = displayModeControls(modeHost, getDisplay(), modeChanged, () => getCurrent()?.id);
     };
     syncOpenDisplayPanel = (updated) => {
       if (!listBox.isConnected || getDisplay()?.id !== updated.id) return;

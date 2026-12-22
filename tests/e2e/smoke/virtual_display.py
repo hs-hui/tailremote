@@ -58,7 +58,7 @@ def run_virtual_display_smoke(cdp: CDPClient, session_id: str) -> CheckResult:
             const createResp = await fetch('/api/displays', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ width: 1280, height: 720, hiDPI: platform === 'macos' }),
+              body: JSON.stringify({ width: 1280, height: 720, hiDPI: false }),
             });
             if (!createResp.ok) {
               if (createResp.status === 404 || createResp.status === 412) {
@@ -119,9 +119,7 @@ def run_virtual_display_smoke(cdp: CDPClient, session_id: str) -> CheckResult:
             const pcBefore = s?.peer || null;
             const errBefore = (s?.channelErrors || []).length;
             const closeBefore = (s?.channelCloses || []).length;
-            const reqBody = platform === 'macos'
-              ? { width: 393, height: 852, hiDPI: true }
-              : { width: 720, height: 1560, hiDPI: false };
+            const reqBody = { width: 720, height: 1560, hiDPI: false };
 
             const modeResp = await fetch('/api/displays/' + encodeURIComponent(vdispId) + '/mode', {
               method: 'POST',
@@ -139,7 +137,6 @@ def run_virtual_display_smoke(cdp: CDPClient, session_id: str) -> CheckResult:
               const w = Number(row?.width || row?.pixelWidth || 0);
               const h = Number(row?.height || row?.pixelHeight || 0);
               const portraitOk = w > 0 && h > 0 && h > w;
-              const floorOk = platform !== 'macos' || (w >= 640 && h >= 600);
               let appliedHz = Number(row?.refreshRate ?? row?.refreshHz ?? 0);
               if (expectedHz > 0 && !(appliedHz > 0)) {
                 const postResp = await fetch('/api/status', { cache: 'no-store' }).catch(() => null);
@@ -218,7 +215,7 @@ def run_virtual_display_smoke(cdp: CDPClient, session_id: str) -> CheckResult:
                 const videoPortraitOk = vAfter.frameWidth > 0 && vAfter.frameHeight > vAfter.frameWidth;
 
                 result = {
-                  ok: portraitOk && floorOk && hzOk && sessionAlive && videoFlowOk && videoPortraitOk,
+                  ok: portraitOk && hzOk && sessionAlive && videoFlowOk && videoPortraitOk,
                   platform,
                   requested: reqBody.width + 'x' + reqBody.height,
                   applied: w + 'x' + h,
@@ -226,7 +223,6 @@ def run_virtual_display_smoke(cdp: CDPClient, session_id: str) -> CheckResult:
                   appliedHz,
                   hzOk,
                   portraitOk,
-                  floorOk,
                   streamingVdisp,
                   switchedToVdisp,
                   deltaFramesDecoded,

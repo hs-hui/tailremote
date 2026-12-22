@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import math
 import platform
-import shutil
 import struct
 import subprocess
 import threading
@@ -52,23 +51,14 @@ def generate_sine_wav(
 
 
 def play_local_wav(wav_path: Path) -> None:
-    """Play a WAV file synchronously on macOS, Windows, or Linux."""
+    """Play a WAV file synchronously on Windows."""
     system = platform.system()
-    if system == "Darwin":
-        subprocess.run(["afplay", str(wav_path)], check=True)
-    elif system == "Windows":
-        escaped = str(wav_path).replace("'", "''")
-        ps = f"(New-Object System.Media.SoundPlayer '{escaped}').PlaySync()"
-        subprocess.run(
-            ["powershell", "-NoProfile", "-NonInteractive", "-Command", ps],
-            check=True,
-        )
-    else:
-        for cmd in (["paplay", str(wav_path)], ["aplay", "-q", str(wav_path)]):
-            if shutil.which(cmd[0]):
-                subprocess.run(cmd, check=True)
-                return
-        raise RuntimeError("No local audio player found (tried paplay, aplay); pass --tone-cmd or --skip-audio-tone.")
+    escaped = str(wav_path).replace("'", "''")
+    ps = f"(New-Object System.Media.SoundPlayer '{escaped}').PlaySync()"
+    subprocess.run(
+        ["powershell", "-NoProfile", "-NonInteractive", "-Command", ps],
+        check=True,
+    )
 
 
 def _check_opus_stereo_sdp(cdp: CDPClient, session_id: str) -> dict[str, Any]:

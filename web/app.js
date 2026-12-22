@@ -150,10 +150,9 @@ function startViewer() {
 
   function refreshBadges() {
     if (!display || !prefs) return;
-    const isWin = host?.platform === 'windows';
-    const target = viewerMatchTarget(host?.platform);
-    const curW = isWin ? (display.pixelWidth || display.width) : display.width;
-    const curH = isWin ? (display.pixelHeight || display.height) : display.height;
+    const target = viewerMatchTarget();
+    const curW = display.pixelWidth || display.width;
+    const curH = display.pixelHeight || display.height;
     const mismatch = !phoneViewer && (curW !== target.width || curH !== target.height);
     $('displayMismatchDot').hidden = !mismatch;
     setLabel('qualityButton', prefs.dataSaver ? t('panel.dataSaver') : t('panel.auto'));
@@ -339,8 +338,6 @@ function startViewer() {
       let next = host.displays.find((d) => d.id === id);
       const fellBackFromRoute = Boolean(routeID && !next);
       next ??= host.displays.find((d) => d.primary) || host.displays[0];
-      if (!host.screenRecording && host.platform === 'macos')
-        throw new Error(t('conn.needScreenPerm'));
       if (!next) {
         overlay.showConnection(t('conn.noDisplay'), true);
         $('addVirtualButton').hidden = host.virtualDisplays === false;
@@ -356,7 +353,7 @@ function startViewer() {
         overlay.showAuth();
         return;
       }
-      const isPrereq = error.message === t('conn.needScreenPerm') || error.message === t('conn.displayGone');
+      const isPrereq = error.message === t('conn.displayGone');
       if (isPrereq) overlay.showConnection(error.message, true);
       else overlay.showConnection(t('conn.failed'), true, { context: 'Web Viewer status', error: error.detail || error.message || String(error) });
     }
@@ -367,12 +364,8 @@ function startViewer() {
     await viewerHzReady;
     if (!isSelectionCurrent(generation)) return;
     if (next.isVirtual && matchViewer && !phoneViewer) {
-      const isWin = host.platform === 'windows';
-      const target = viewerMatchTarget(host.platform, { virtual: true });
-      const curW = isWin ? (next.pixelWidth || next.width) : next.width;
-      const curH = isWin ? (next.pixelHeight || next.height) : next.height;
-      const curHiDPI = !isWin && (next.pixelWidth || next.width) > next.width;
-      if (curW !== target.width || curH !== target.height || curHiDPI !== target.hiDPI) {
+      const target = viewerMatchTarget();
+      if ((next.pixelWidth || next.width) !== target.width || (next.pixelHeight || next.height) !== target.height) {
         try {
           next = await api('/api/displays/' + encodeURIComponent(next.id) + '/mode', 'POST', target);
         } catch {
@@ -558,7 +551,7 @@ function startViewer() {
     button.disabled = true;
     const generation = beginSelection();
     try {
-      const created = await api('/api/displays', 'POST', viewerMatchTarget(host?.platform, { virtual: true }));
+      const created = await api('/api/displays', 'POST', viewerMatchTarget());
       await selectDisplay(created, true, generation);
     } catch (error) {
       if (!isSelectionCurrent(generation)) return;

@@ -6,7 +6,7 @@ TailRemote links against the following third-party open-source library:
 
 | Component | Platform | License | Source |
 |---|---|---|---|
-| **Mbed TLS** | macOS, Windows | Apache-2.0 OR GPL-2.0-or-later | https://github.com/Mbed-TLS/mbedtls |
+| **Mbed TLS** | Windows | Apache-2.0 OR GPL-2.0-or-later | https://github.com/Mbed-TLS/mbedtls |
 
 ### Optional Runtime Downloads (Not Bundled)
 
@@ -14,7 +14,6 @@ TailRemote links against the following third-party open-source library:
 
 ### Test & Benchmark Dependencies (Not Bundled in Releases)
 
-- **WebRTC (`stasel/WebRTC` & `RTCAudioDeviceSupport`)** (macOS tests only, BSD-3-Clause, https://github.com/stasel/WebRTC): used solely by `MediaTransportTests` as a reference receiver (see [macos/Sources/RTCAudioDeviceSupport/LICENSE](macos/Sources/RTCAudioDeviceSupport/LICENSE)).
 
 ---
 

@@ -4,14 +4,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#if defined(TAILRTC_CRYPTO_OPENSSL)
-#include <openssl/core_names.h>
-#include <openssl/evp.h>
-#include <openssl/params.h>
-#else
 #include <mbedtls/aes.h>
 #include <mbedtls/md.h>
-#endif
 
 /* Pure C11 RFC 3711 SRTP / SRTCP for AES_CM_128_HMAC_SHA1_80 */
 
@@ -52,22 +46,14 @@ typedef struct srtp_rtcp_ssrc_s {
     uint64_t replay_mask; /* RX: bit 0 = max_index; bit k = max_index - k */
 } srtp_rtcp_ssrc_t;
 
-#if defined(TAILRTC_CRYPTO_OPENSSL)
-typedef EVP_CIPHER_CTX *srtp_aes_ctx_t;
-typedef EVP_MAC_CTX *srtp_hmac_ctx_t;
-#else
 typedef mbedtls_aes_context srtp_aes_ctx_t;
 typedef mbedtls_md_context_t srtp_hmac_ctx_t;
-#endif
 
 typedef struct srtp_dir_ctx_s {
     srtp_aes_ctx_t rtp_aes;
     srtp_aes_ctx_t rtcp_aes;
     srtp_hmac_ctx_t rtp_hmac;
     srtp_hmac_ctx_t rtcp_hmac;
-#if defined(TAILRTC_CRYPTO_OPENSSL)
-    EVP_MAC *hmac_alg;
-#endif
     uint8_t rtp_salt[SRTP_SALT_LEN];
     uint8_t rtcp_salt[SRTP_SALT_LEN];
     srtp_rtp_ssrc_t rtp_ssrcs[SRTP_MAX_SSRCS];
@@ -131,15 +117,6 @@ static int srtp_kdf(srtp_aes_ctx_t *master_aes,
 
     memset(zeros, 0, out_len);
 
-#if defined(TAILRTC_CRYPTO_OPENSSL)
-    int outl = 0;
-    int ok = (*master_aes != NULL) &&
-             EVP_EncryptInit_ex2(*master_aes, NULL, NULL, iv, NULL) == 1 &&
-             EVP_EncryptUpdate(*master_aes, out, &outl, zeros, (int)out_len) == 1 &&
-             outl == (int)out_len;
-    tailrtc_zeroize(iv, sizeof(iv));
-    return ok ? 0 : -1;
-#else
     uint8_t stream_block[16];
     memset(stream_block, 0, sizeof(stream_block));
     size_t nc_off = 0u;
@@ -147,7 +124,6 @@ static int srtp_kdf(srtp_aes_ctx_t *master_aes,
     tailrtc_zeroize(iv, sizeof(iv));
     tailrtc_zeroize(stream_block, sizeof(stream_block));
     return (rc == 0) ? 0 : -1;
-#endif
 }
 
 /* Build RFC 3711 §4.1.1 16-byte AES-CM IV:
@@ -186,18 +162,6 @@ static int srtp_ctr_crypt_inplace(srtp_aes_ctx_t *aes,
     }
     uint8_t iv[16];
     srtp_build_iv(salt, ssrc, index, iv);
-#if defined(TAILRTC_CRYPTO_OPENSSL)
-    if (len > (size_t)INT_MAX || !*aes) {
-        tailrtc_zeroize(iv, sizeof(iv));
-        return -1;
-    }
-    int outl = 0;
-    int ok = EVP_EncryptInit_ex2(*aes, NULL, NULL, iv, NULL) == 1 &&
-             EVP_EncryptUpdate(*aes, data, &outl, data, (int)len) == 1 &&
-             outl == (int)len;
-    tailrtc_zeroize(iv, sizeof(iv));
-    return ok ? 0 : -1;
-#else
     uint8_t stream_block[16];
     memset(stream_block, 0, sizeof(stream_block));
     size_t nc_off = 0u;
@@ -205,7 +169,6 @@ static int srtp_ctr_crypt_inplace(srtp_aes_ctx_t *aes,
     tailrtc_zeroize(iv, sizeof(iv));
     tailrtc_zeroize(stream_block, sizeof(stream_block));
     return (rc == 0) ? 0 : -1;
-#endif
 }
 
 static int srtp_compute_rtp_tag(srtp_hmac_ctx_t *hmac,
@@ -218,20 +181,6 @@ static int srtp_compute_rtp_tag(srtp_hmac_ctx_t *hmac,
     uint8_t digest[20];
     write_be32(roc_be, roc);
 
-#if defined(TAILRTC_CRYPTO_OPENSSL)
-    size_t digest_len = 0u;
-    int ok = (*hmac != NULL) &&
-             EVP_MAC_init(*hmac, NULL, 0u, NULL) == 1 &&
-             EVP_MAC_update(*hmac, pkt, auth_len) == 1 &&
-             EVP_MAC_update(*hmac, roc_be, sizeof(roc_be)) == 1 &&
-             EVP_MAC_final(*hmac, digest, &digest_len, sizeof(digest)) == 1 &&
-             digest_len == sizeof(digest);
-    if (ok) {
-        memcpy(tag_out, digest, SRTP_AUTH_TAG_LEN);
-    }
-    tailrtc_zeroize(digest, sizeof(digest));
-    return ok ? 0 : -1;
-#else
     int rc = mbedtls_md_hmac_reset(hmac);
     if (rc == 0) {
         rc = mbedtls_md_hmac_update(hmac, pkt, auth_len);
@@ -247,7 +196,6 @@ static int srtp_compute_rtp_tag(srtp_hmac_ctx_t *hmac,
     }
     tailrtc_zeroize(digest, sizeof(digest));
     return (rc == 0) ? 0 : -1;
-#endif
 }
 
 static int srtp_compute_rtcp_tag(srtp_hmac_ctx_t *hmac,
@@ -256,19 +204,6 @@ static int srtp_compute_rtcp_tag(srtp_hmac_ctx_t *hmac,
                                  uint8_t tag_out[SRTP_AUTH_TAG_LEN])
 {
     uint8_t digest[20];
-#if defined(TAILRTC_CRYPTO_OPENSSL)
-    size_t digest_len = 0u;
-    int ok = (*hmac != NULL) &&
-             EVP_MAC_init(*hmac, NULL, 0u, NULL) == 1 &&
-             EVP_MAC_update(*hmac, pkt, auth_len) == 1 &&
-             EVP_MAC_final(*hmac, digest, &digest_len, sizeof(digest)) == 1 &&
-             digest_len == sizeof(digest);
-    if (ok) {
-        memcpy(tag_out, digest, SRTP_AUTH_TAG_LEN);
-    }
-    tailrtc_zeroize(digest, sizeof(digest));
-    return ok ? 0 : -1;
-#else
     int rc = mbedtls_md_hmac_reset(hmac);
     if (rc == 0) {
         rc = mbedtls_md_hmac_update(hmac, pkt, auth_len);
@@ -281,7 +216,6 @@ static int srtp_compute_rtcp_tag(srtp_hmac_ctx_t *hmac,
     }
     tailrtc_zeroize(digest, sizeof(digest));
     return (rc == 0) ? 0 : -1;
-#endif
 }
 
 /* Validate RTP header per RFC 3550 and compute total header length within limit. */
@@ -411,34 +345,18 @@ static int has_free_rtcp_ssrc(const srtp_dir_ctx_t *dir)
 
 static void srtp_dir_init_empty(srtp_dir_ctx_t *dir)
 {
-#if defined(TAILRTC_CRYPTO_OPENSSL)
-    dir->rtp_aes = NULL;
-    dir->rtcp_aes = NULL;
-    dir->rtp_hmac = NULL;
-    dir->rtcp_hmac = NULL;
-    dir->hmac_alg = NULL;
-#else
     mbedtls_aes_init(&dir->rtp_aes);
     mbedtls_aes_init(&dir->rtcp_aes);
     mbedtls_md_init(&dir->rtp_hmac);
     mbedtls_md_init(&dir->rtcp_hmac);
-#endif
 }
 
 static void srtp_dir_free(srtp_dir_ctx_t *dir)
 {
-#if defined(TAILRTC_CRYPTO_OPENSSL)
-    EVP_CIPHER_CTX_free(dir->rtp_aes);
-    EVP_CIPHER_CTX_free(dir->rtcp_aes);
-    EVP_MAC_CTX_free(dir->rtp_hmac);
-    EVP_MAC_CTX_free(dir->rtcp_hmac);
-    EVP_MAC_free(dir->hmac_alg);
-#else
     mbedtls_aes_free(&dir->rtp_aes);
     mbedtls_aes_free(&dir->rtcp_aes);
     mbedtls_md_free(&dir->rtp_hmac);
     mbedtls_md_free(&dir->rtcp_hmac);
-#endif
     tailrtc_zeroize(dir, sizeof(*dir));
 }
 
@@ -447,12 +365,8 @@ static int srtp_dir_setup(srtp_dir_ctx_t *dir, const uint8_t master_key_salt[30]
     const uint8_t *master_key = master_key_salt;
     const uint8_t *master_salt = master_key_salt + SRTP_MASTER_KEY_LEN;
 
-#if defined(TAILRTC_CRYPTO_OPENSSL)
-    srtp_aes_ctx_t master_aes = EVP_CIPHER_CTX_new();
-#else
     srtp_aes_ctx_t master_aes;
     mbedtls_aes_init(&master_aes);
-#endif
 
     uint8_t rtp_enc_key[SRTP_SESSION_KEY_LEN];
     uint8_t rtp_auth_key[SRTP_AUTH_KEY_LEN];
@@ -461,16 +375,9 @@ static int srtp_dir_setup(srtp_dir_ctx_t *dir, const uint8_t master_key_salt[30]
     int ok = 0;
 
     do {
-#if defined(TAILRTC_CRYPTO_OPENSSL)
-        if (!master_aes ||
-            EVP_EncryptInit_ex2(master_aes, EVP_aes_128_ctr(), master_key, NULL, NULL) != 1) {
-            break;
-        }
-#else
         if (mbedtls_aes_setkey_enc(&master_aes, master_key, SRTP_MASTER_KEY_LEN * 8u) != 0) {
             break;
         }
-#endif
         if (srtp_kdf(&master_aes, master_salt, SRTP_LABEL_RTP_ENC, rtp_enc_key, sizeof(rtp_enc_key)) != 0 ||
             srtp_kdf(&master_aes, master_salt, SRTP_LABEL_RTP_AUTH, rtp_auth_key, sizeof(rtp_auth_key)) != 0 ||
             srtp_kdf(&master_aes, master_salt, SRTP_LABEL_RTP_SALT, dir->rtp_salt, sizeof(dir->rtp_salt)) != 0 ||
@@ -480,31 +387,6 @@ static int srtp_dir_setup(srtp_dir_ctx_t *dir, const uint8_t master_key_salt[30]
             break;
         }
 
-#if defined(TAILRTC_CRYPTO_OPENSSL)
-        dir->rtp_aes = EVP_CIPHER_CTX_new();
-        dir->rtcp_aes = EVP_CIPHER_CTX_new();
-        if (!dir->rtp_aes || !dir->rtcp_aes ||
-            EVP_EncryptInit_ex2(dir->rtp_aes, EVP_aes_128_ctr(), rtp_enc_key, NULL, NULL) != 1 ||
-            EVP_EncryptInit_ex2(dir->rtcp_aes, EVP_aes_128_ctr(), rtcp_enc_key, NULL, NULL) != 1) {
-            break;
-        }
-        dir->hmac_alg = EVP_MAC_fetch(NULL, "HMAC", NULL);
-        if (!dir->hmac_alg) {
-            break;
-        }
-        dir->rtp_hmac = EVP_MAC_CTX_new(dir->hmac_alg);
-        dir->rtcp_hmac = EVP_MAC_CTX_new(dir->hmac_alg);
-        if (!dir->rtp_hmac || !dir->rtcp_hmac) {
-            break;
-        }
-        OSSL_PARAM params[2];
-        params[0] = OSSL_PARAM_construct_utf8_string(OSSL_MAC_PARAM_DIGEST, (char *)"SHA1", 0u);
-        params[1] = OSSL_PARAM_construct_end();
-        if (EVP_MAC_init(dir->rtp_hmac, rtp_auth_key, sizeof(rtp_auth_key), params) != 1 ||
-            EVP_MAC_init(dir->rtcp_hmac, rtcp_auth_key, sizeof(rtcp_auth_key), params) != 1) {
-            break;
-        }
-#else
         if (mbedtls_aes_setkey_enc(&dir->rtp_aes, rtp_enc_key, SRTP_SESSION_KEY_LEN * 8u) != 0 ||
             mbedtls_aes_setkey_enc(&dir->rtcp_aes, rtcp_enc_key, SRTP_SESSION_KEY_LEN * 8u) != 0) {
             break;
@@ -522,16 +404,11 @@ static int srtp_dir_setup(srtp_dir_ctx_t *dir, const uint8_t master_key_salt[30]
             mbedtls_md_hmac_starts(&dir->rtcp_hmac, rtcp_auth_key, sizeof(rtcp_auth_key)) != 0) {
             break;
         }
-#endif
 
         ok = 1;
     } while (0);
 
-#if defined(TAILRTC_CRYPTO_OPENSSL)
-    EVP_CIPHER_CTX_free(master_aes);
-#else
     mbedtls_aes_free(&master_aes);
-#endif
     tailrtc_zeroize(rtp_enc_key, sizeof(rtp_enc_key));
     tailrtc_zeroize(rtp_auth_key, sizeof(rtp_auth_key));
     tailrtc_zeroize(rtcp_enc_key, sizeof(rtcp_enc_key));

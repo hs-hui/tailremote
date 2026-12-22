@@ -2,14 +2,6 @@
 
 #include <errno.h>
 #include <string.h>
-#if !defined(_WIN32)
-#include <poll.h>
-#include <sys/select.h>
-#endif
-
-#if defined(__APPLE__)
-#include <pthread/qos.h>
-#endif
 
 static int is_tailscale_ipv4_be(uint32_t addr_be)
 {
@@ -163,18 +155,10 @@ static int has_unverified_pending_peer(const tailrtc_t *rtc)
 
 void tailrtc_wake_io_thread(tailrtc_t *rtc)
 {
-#if defined(_WIN32)
     if (tailrtc_sock_is_valid(rtc->wake_sock)) {
         char b = 1;
         (void)send(rtc->wake_sock, &b, 1, 0);
     }
-#else
-    if (rtc->wake_pipe[1] >= 0) {
-        uint8_t b = 1;
-        ssize_t ignored = write(rtc->wake_pipe[1], &b, 1);
-        (void)ignored;
-    }
-#endif
 }
 
 int tailrtc_dtls_udp_send_cb(void *ctx, const uint8_t *buf, size_t len)
@@ -404,13 +388,8 @@ static void send_outbound_stun_checks(tailrtc_t *rtc)
 
 static void drain_wake_fd(tailrtc_t *rtc)
 {
-#if defined(_WIN32)
     char drain[64];
     while (recv(rtc->wake_sock, drain, sizeof(drain), 0) > 0) {}
-#else
-    uint8_t drain[64];
-    while (read(rtc->wake_pipe[0], drain, sizeof(drain)) > 0) {}
-#endif
 }
 
 static void mark_ice_connected(tailrtc_t *rtc, int refresh_consent)
@@ -423,7 +402,6 @@ static void mark_ice_connected(tailrtc_t *rtc, int refresh_consent)
 static int io_wait_events(tailrtc_t *rtc, int tx_backpressure, int *sock_readable)
 {
     *sock_readable = 0;
-#if defined(_WIN32)
     WSAPOLLFD fds[2] = {
         { rtc->sock, (SHORT)(POLLRDNORM | (tx_backpressure == 1 ? POLLWRNORM : 0)), 0 },
         { rtc->wake_sock, POLLRDNORM, 0 }
@@ -439,33 +417,6 @@ static int io_wait_events(tailrtc_t *rtc, int tx_backpressure, int *sock_readabl
     if (fds[1].revents & POLLRDNORM) drain_wake_fd(rtc);
     *sock_readable = (fds[0].revents & POLLRDNORM) != 0;
     return 0;
-#else
-    if (tx_backpressure == 3 && rtc->pacer_next_wait_us > 0ULL && rtc->pacer_next_wait_us < 15000ULL &&
-        rtc->sock >= 0 && rtc->sock < FD_SETSIZE && rtc->wake_pipe[0] >= 0 && rtc->wake_pipe[0] < FD_SETSIZE) {
-        fd_set rfds;
-        FD_ZERO(&rfds);
-        FD_SET(rtc->sock, &rfds);
-        FD_SET(rtc->wake_pipe[0], &rfds);
-        int max_fd = (rtc->sock > rtc->wake_pipe[0]) ? rtc->sock : rtc->wake_pipe[0];
-        struct timeval tv = { 0, (suseconds_t)rtc->pacer_next_wait_us };
-        int sr = select(max_fd + 1, &rfds, NULL, NULL, &tv);
-        if (sr < 0 && errno != EINTR) return -1;
-        if (sr > 0) {
-            if (FD_ISSET(rtc->wake_pipe[0], &rfds)) drain_wake_fd(rtc);
-            *sock_readable = FD_ISSET(rtc->sock, &rfds) != 0;
-        }
-        return 0;
-    }
-    struct pollfd fds[2] = {
-        { rtc->sock, (short)(POLLIN | (tx_backpressure == 1 ? POLLOUT : 0)), 0 },
-        { rtc->wake_pipe[0], POLLIN, 0 }
-    };
-    int poll_timeout_ms = (tx_backpressure == 3) ? 1 : ((tx_backpressure == 2) ? 2 : 15);
-    if (poll(fds, 2, poll_timeout_ms) < 0 && errno != EINTR) return -1;
-    if (fds[1].revents & POLLIN) drain_wake_fd(rtc);
-    *sock_readable = (fds[0].revents & POLLIN) != 0;
-    return 0;
-#endif
 }
 
 static int handle_rx_stun(tailrtc_t *rtc, const uint8_t *rx_buf, size_t n,
@@ -595,9 +546,6 @@ static void handle_rx_dtls(tailrtc_t *rtc, const uint8_t *rx_buf, size_t n,
 static void *io_thread_main(void *arg)
 {
     tailrtc_t *rtc = (tailrtc_t *)arg;
-#if defined(__APPLE__)
-    (void)pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
-#endif
     tailrtc_mutex_lock(&rtc->send_lock);
     tailrtc_mutex_unlock(&rtc->send_lock);
 
@@ -622,11 +570,9 @@ static void *io_thread_main(void *arg)
                 ssize_t n = tailrtc_recvfrom(rtc->sock, rx_buf, sizeof(rx_buf), 0,
                                              (struct sockaddr *)&raw_from, &raw_from_len);
                 if (n <= 0) {
-#if defined(_WIN32)
                     if (n < 0 && WSAGetLastError() == WSAEMSGSIZE) {
                         continue;
                     }
-#endif
                     break;
                 }
 
@@ -731,29 +677,20 @@ static void *io_thread_main(void *arg)
     return NULL;
 }
 
-#if defined(_WIN32)
 static DWORD WINAPI io_thread_win32(LPVOID arg)
 {
     (void)io_thread_main(arg);
     return 0;
 }
-#endif
 
 int tailrtc_transport_start_io(tailrtc_t *rtc)
 {
     tailrtc_mutex_lock(&rtc->send_lock);
-#if defined(_WIN32)
     rtc->io_thread = CreateThread(NULL, 0, io_thread_win32, rtc, 0, &rtc->io_thread_id);
     if (!rtc->io_thread) {
         tailrtc_mutex_unlock(&rtc->send_lock);
         return -6;
     }
-#else
-    if (pthread_create(&rtc->io_thread, NULL, io_thread_main, rtc) != 0) {
-        tailrtc_mutex_unlock(&rtc->send_lock);
-        return -6;
-    }
-#endif
     rtc->io_thread_started = 1;
     tailrtc_mutex_unlock(&rtc->send_lock);
     return 0;

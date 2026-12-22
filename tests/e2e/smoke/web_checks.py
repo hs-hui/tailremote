@@ -31,7 +31,7 @@ def run_display_panel_scroll_check(
     status_state.clear()
     status_state.update({
         "name": "smoke-host",
-        "platform": "darwin",
+        "platform": "windows",
         "codecs": ["H264"],
         "screenRecording": True,
         "accessibility": True,
@@ -97,7 +97,7 @@ def run_display_panel_scroll_check(
         cdp.evaluate("document.getElementById('displayButton').click()", session_id)
         wait_until(
             lambda: cdp.evaluate(
-                f"document.getElementById('panel').open && window.__scrollCheckStatusDone >= {before_open + 2}",
+                f"document.getElementById('panel').open && window.__scrollCheckStatusDone > {before_open}",
                 session_id,
             ),
             "Timed out waiting for Display & resolution status refreshes",
@@ -109,28 +109,28 @@ def run_display_panel_scroll_check(
         if after_open != {"x": 800, "y": 450}:
             raise RuntimeError(f"Opening Display & resolution reset scroll: {after_open!r}")
 
-        # Focus refresh with unchanged status must preserve scroll
+        # Reopening the panel with unchanged status must preserve scroll
         before_focus = cdp.evaluate("window.__scrollCheckStatusDone", session_id)
-        cdp.evaluate("window.dispatchEvent(new Event('focus'))", session_id)
+        cdp.evaluate("document.getElementById('panel').close(); document.getElementById('displayButton').click()", session_id)
         wait_until(
             lambda: cdp.evaluate(f"window.__scrollCheckStatusDone > {before_focus}", session_id),
-            "Timed out waiting for focus status refresh",
+            "Timed out waiting for reopen status refresh",
         )
         after_focus = cdp.evaluate(
             "({ x: Math.round(document.getElementById('stage').scrollLeft), y: Math.round(document.getElementById('stage').scrollTop) })",
             session_id,
         )
         if after_focus != {"x": 800, "y": 450}:
-            raise RuntimeError(f"Window focus reset scroll on unchanged status: {after_focus!r}")
+            raise RuntimeError(f"Panel reopen reset scroll on unchanged status: {after_focus!r}")
 
         # Metadata-only change (canRestore) must still preserve scroll
         meta_display = dict(base_display, canRestore=True)
         status_state["displays"] = [meta_display]
         before_meta = cdp.evaluate("window.__scrollCheckStatusDone", session_id)
-        cdp.evaluate("window.dispatchEvent(new Event('focus'))", session_id)
+        cdp.evaluate("document.getElementById('panel').close(); document.getElementById('displayButton').click()", session_id)
         wait_until(
             lambda: cdp.evaluate(f"window.__scrollCheckStatusDone > {before_meta}", session_id),
-            "Timed out waiting for metadata-only focus refresh",
+            "Timed out waiting for metadata-only refresh",
         )
         after_meta = cdp.evaluate(
             "({ x: Math.round(document.getElementById('stage').scrollLeft), y: Math.round(document.getElementById('stage').scrollTop) })",
@@ -143,7 +143,7 @@ def run_display_panel_scroll_check(
         scaled_display = dict(meta_display, pixelWidth=5120, pixelHeight=2880)
         status_state["displays"] = [scaled_display]
         before_scale = cdp.evaluate("window.__scrollCheckStatusDone", session_id)
-        cdp.evaluate("window.dispatchEvent(new Event('focus'))", session_id)
+        cdp.evaluate("document.getElementById('panel').close(); document.getElementById('displayButton').click()", session_id)
         wait_until(
             lambda: cdp.evaluate(
                 f"window.__scrollCheckStatusDone > {before_scale} && Math.round(document.getElementById('stage').scrollLeft) === 0 && Math.round(document.getElementById('stage').scrollTop) === 0",
@@ -182,7 +182,7 @@ def run_touch_cursor_pulse_check(
     status_state.clear()
     status_state.update({
         "name": "smoke-host",
-        "platform": "darwin",
+        "platform": "windows",
         "codecs": ["H264"],
         "screenRecording": True,
         "accessibility": True,
@@ -637,7 +637,7 @@ def run_direct_touch_pan_and_drag_check(
 
 def _desktop_status(display_id: str) -> dict[str, Any]:
     return {
-        "name": "smoke-host", "platform": "macos", "codecs": ["H264"],
+        "name": "smoke-host", "platform": "windows", "codecs": ["H264"],
         "screenRecording": True, "accessibility": True, "virtualDisplays": True, "sameDevice": False,
         "displays": [{
             "id": display_id, "name": "Main", "width": 1920, "height": 1080,

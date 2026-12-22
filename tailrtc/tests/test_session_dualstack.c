@@ -6,42 +6,22 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#if !defined(_WIN32)
-#include <fcntl.h>
-#include <poll.h>
-#include <unistd.h>
-#endif
 
 static void test_sleep_ms(unsigned ms)
 {
-#if defined(_WIN32)
     Sleep(ms);
-#else
-    usleep(ms * 1000u);
-#endif
 }
 
 static void test_set_nonblock(tailrtc_sock_t s)
 {
-#if defined(_WIN32)
     u_long one = 1;
     CHECK(ioctlsocket(s, FIONBIO, &one) == 0);
-#else
-    int flags = fcntl(s, F_GETFL, 0);
-    CHECK(flags >= 0);
-    CHECK(fcntl(s, F_SETFL, flags | O_NONBLOCK) == 0);
-#endif
 }
 
 static int test_poll_read(tailrtc_sock_t s, int timeout_ms)
 {
-#if defined(_WIN32)
     WSAPOLLFD pfd = {.fd = s, .events = POLLRDNORM, .revents = 0};
     return (WSAPoll(&pfd, 1, timeout_ms) > 0 && (pfd.revents & POLLRDNORM) != 0);
-#else
-    struct pollfd pfd = {.fd = s, .events = POLLIN, .revents = 0};
-    return (poll(&pfd, 1, timeout_ms) > 0 && (pfd.revents & POLLIN) != 0);
-#endif
 }
 
 static void wr_be16(uint8_t *p, uint16_t v) { p[0] = (uint8_t)(v >> 8); p[1] = (uint8_t)(v & 0xFFu); }
@@ -762,10 +742,8 @@ static void run_delayed_clienthello_pinned_active(void)
 
 int main(void)
 {
-#if defined(_WIN32)
     WSADATA wsa;
     CHECK(WSAStartup(MAKEWORD(2, 2), &wsa) == 0);
-#endif
     CHECK(tailrtc_srtp_global_init() == 0);
 
     run_dualstack_race(1, 1); /* IPv6-first, IPv4-competing, DTLS on IPv6 */

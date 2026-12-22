@@ -8,44 +8,24 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#if !defined(_WIN32)
-#include <fcntl.h>
-#include <poll.h>
-#include <unistd.h>
-#endif
 
 static inline void test_usleep(unsigned usec)
 {
-#if defined(_WIN32)
     DWORD ms = (usec + 999u) / 1000u;
     if (ms == 0) ms = 1;
     Sleep(ms);
-#else
-    usleep(usec);
-#endif
 }
 
 static inline void test_set_nonblock(tailrtc_sock_t s)
 {
-#if defined(_WIN32)
     u_long one = 1;
     CHECK(ioctlsocket(s, FIONBIO, &one) == 0);
-#else
-    int flags = fcntl(s, F_GETFL, 0);
-    CHECK(flags >= 0);
-    CHECK(fcntl(s, F_SETFL, flags | O_NONBLOCK) == 0);
-#endif
 }
 
 static inline int test_poll_read(tailrtc_sock_t s, int timeout_ms)
 {
-#if defined(_WIN32)
     WSAPOLLFD pfd = {.fd = s, .events = POLLRDNORM, .revents = 0};
     return (WSAPoll(&pfd, 1, timeout_ms) > 0 && (pfd.revents & POLLRDNORM) != 0);
-#else
-    struct pollfd pfd = {.fd = s, .events = POLLIN, .revents = 0};
-    return (poll(&pfd, 1, timeout_ms) > 0 && (pfd.revents & POLLIN) != 0);
-#endif
 }
 
 typedef struct peer_udp_ctx_s {
@@ -232,7 +212,6 @@ static inline void establish_peer_ice_dtls(tailrtc_t *rtc,
     CHECK(peer_dtls_done == 1);
     CHECK(atomic_load(&cb_state->connected_count) == 1);
 }
-
 
 void run_m3_audio_renegotiation_and_dc_scenario(void);
 void run_ipv6_loopback_session_scenario(void);

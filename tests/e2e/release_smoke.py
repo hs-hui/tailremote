@@ -71,15 +71,8 @@ def _read_local_key() -> str | None:
     if override:
         candidates.append(Path(override).parent / "local.key")
     system = platform.system()
-    if system == "Darwin":
-        candidates.append(Path.home() / "Library/Application Support/TailRemote/local.key")
-    elif system == "Windows":
-        prog_data = os.environ.get("PROGRAMDATA", r"C:\ProgramData")
-        candidates.append(Path(prog_data) / "TailRemote" / "local.key")
-    else:
-        xdg = os.environ.get("XDG_CONFIG_HOME")
-        base = Path(xdg) if xdg else (Path.home() / ".config")
-        candidates.append(base / "tailremote" / "local.key")
+    prog_data = os.environ.get("PROGRAMDATA", r"C:\ProgramData")
+    candidates.append(Path(prog_data) / "TailRemote" / "local.key")
     for path in candidates:
         try:
             if path.is_symlink() or not path.is_file():
